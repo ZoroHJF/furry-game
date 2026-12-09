@@ -1,0 +1,118 @@
+[gd_scene load_steps=11 format=3 uid="uid://main001"]
+
+[ext_resource type="Script" path="res://scripts/maps/field_world.gd" id="1_field"]
+[ext_resource type="PackedScene" path="res://scenes/actors/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/ui/dialog_box.gd" id="3_dialog"]
+[ext_resource type="Script" path="res://scripts/ui/screen_fade.gd" id="4_fade"]
+[ext_resource type="Script" path="res://scripts/combat/battle_overlay.gd" id="5_battle"]
+[ext_resource type="Script" path="res://scripts/ui/field_menu.gd" id="6_menu"]
+[ext_resource type="Script" path="res://scripts/ui/menu_screens.gd" id="7_screens"]
+[ext_resource type="Script" path="res://scripts/ui/field_party_hud.gd" id="8_party_hud"]
+[ext_resource type="Script" path="res://scripts/ui/battle_transition.gd" id="9_battle_fx"]
+[ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="10_title"]
+
+[node name="Main" type="Node"]
+
+[node name="World" type="Node2D" parent="."]
+y_sort_enabled = true
+script = ExtResource("1_field")
+
+[node name="WildFill" type="Sprite2D" parent="World"]
+visible = false
+z_index = -20
+texture_filter = 0
+
+[node name="Ground" type="TileMapLayer" parent="World"]
+texture_filter = 0
+
+[node name="Entities" type="Node2D" parent="World"]
+y_sort_enabled = true
+
+[node name="Player" parent="World/Entities" instance=ExtResource("2_player")]
+
+[node name="PartyHud" type="CanvasLayer" parent="."]
+layer = 5
+script = ExtResource("8_party_hud")
+
+[node name="BattleTransition" type="CanvasLayer" parent="."]
+layer = 40
+script = ExtResource("9_battle_fx")
+
+[node name="Title" type="CanvasLayer" parent="."]
+layer = 50
+script = ExtResource("10_title")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="DebugLabel" type="Label" parent="UI"]
+offset_left = 780.0
+offset_top = 12.0
+offset_right = 1268.0
+offset_bottom = 44.0
+theme_override_colors/font_color = Color(0.94, 0.84, 0.55, 1)
+theme_override_colors/font_shadow_color = Color(0.1, 0.08, 0.05, 0.8)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 18
+text = "主城  35, 18"
+horizontal_alignment = 2
+
+[node name="Hint" type="Label" parent="UI"]
+offset_left = 12.0
+offset_top = 680.0
+offset_right = 900.0
+offset_bottom = 712.0
+theme_override_colors/font_color = Color(0.9, 0.85, 0.75, 0.85)
+theme_override_font_sizes/font_size = 16
+text = "WASD 移动 · Z 交谈/进门/开战 · X 菜单"
+
+[node name="Dialog" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_dialog")
+
+[node name="Panel" type="Panel" parent="UI/Dialog"]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 520.0
+offset_right = 1200.0
+offset_bottom = 700.0
+
+[node name="Label" type="Label" parent="UI/Dialog/Panel"]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 1096.0
+offset_bottom = 160.0
+theme_override_font_sizes/font_size = 22
+text = "……"
+autowrap_mode = 3
+
+[node name="ScreenFade" type="ColorRect" parent="UI"]
+z_index = 100
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0)
+script = ExtResource("4_fade")
+
+[node name="Battle" type="CanvasLayer" parent="."]
+layer = 20
+script = ExtResource("5_battle")
+
+[node name="FieldMenu" type="CanvasLayer" parent="."]
+layer = 30
+script = ExtResource("6_menu")
+
+[node name="MenuScreens" type="CanvasLayer" parent="."]
+layer = 31
+script = ExtResource("7_screens")

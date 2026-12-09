@@ -1,0 +1,131 @@
+class_name EastData
+extends RefCounted
+## Overworld "加鲁瓦大陆东方". Full size 241x241; only non-wild cells are painted.
+
+const TileIds = preload("res://scripts/maps/tile_ids.gd")
+
+const COLS := 241
+const ROWS := 241
+const TITLE := "加鲁瓦大陆东方"
+const SPAWN := Vector2i(49, 55)
+
+
+static func build() -> Dictionary:
+	var ground: Dictionary = {} # Vector2i -> tile id (sparse; missing = WILD)
+	var solid: Dictionary = {} # Vector2i -> true
+	var warps: Dictionary = {}
+	var doors: Dictionary = {}
+	var talks: Dictionary = {}
+	var tall: Dictionary = {}
+	var props: Array = []
+	var npcs: Array = []
+	var buildings: Array = []
+
+	var x0 := 45
+	var x1 := 54
+	var y0 := 45
+	var y1 := 54
+	var gate0 := 48
+	var gate1 := 51
+
+	for x in range(x0, x1 + 1):
+		solid[Vector2i(x, y0)] = true
+		if x < gate0 or x > gate1:
+			solid[Vector2i(x, y1)] = true
+	for y in range(y0, y1 + 1):
+		solid[Vector2i(x0, y)] = true
+		solid[Vector2i(x1, y)] = true
+
+	for y in range(y0 + 1, y1):
+		for x in range(x0 + 1, x1):
+			ground[Vector2i(x, y)] = TileIds.COBBLE
+
+	for y in range(y1 + 1, y1 + 9):
+		for x in range(gate0, gate1 + 1):
+			ground[Vector2i(x, y)] = TileIds.COBBLE
+
+	for x in range(gate0, gate1 + 1):
+		var g := Vector2i(x, y1)
+		ground[g] = TileIds.COBBLE
+		solid.erase(g)
+		warps[g] = {"map": "town", "x": 35, "y": 43, "dir": "up"}
+
+	var keep := {
+		"id": "eastkeep",
+		"type": "eastkeep",
+		"x": 47,
+		"y": 47,
+		"w": 6,
+		"h": 6,
+		"door_x": 49,
+		"door_y": 49,
+		"tex": "res://assets/buildings/eastkeep.png",
+		"overhang": 100,
+	}
+	buildings.append(keep)
+	for y in range(keep.y, keep.y + keep.h):
+		for x in range(keep.x, keep.x + keep.w):
+			solid[Vector2i(x, y)] = true
+			ground[Vector2i(x, y)] = TileIds.COBBLE
+
+	for y in range(32, 40):
+		for x in range(24, 40):
+			var c := Vector2i(x, y)
+			if solid.has(c):
+				continue
+			tall[c] = true
+
+	var decor := [
+		[39, 47, "res://assets/props/tree.png"],
+		[39, 52, "res://assets/props/tree2.png"],
+		[60, 47, "res://assets/props/tree2.png"],
+		[60, 52, "res://assets/props/tree.png"],
+		[49, 39, "res://assets/props/tree.png"],
+		[50, 39, "res://assets/props/tree2.png"],
+		[41, 60, "res://assets/props/bush.png"],
+		[56, 62, "res://assets/props/tree.png"],
+		[47, 64, "res://assets/props/bush.png"],
+		[52, 64, "res://assets/props/tree2.png"],
+	]
+	for d in decor:
+		var c := Vector2i(d[0], d[1])
+		if solid.has(c) or warps.has(c):
+			continue
+		solid[c] = true
+		props.append({"x": d[0], "y": d[1], "tex": d[2]})
+
+	var battles: Dictionary = {}
+	var mino := Vector2i(50, 59)
+	if Game.minotaur_alive:
+		solid[mino] = true
+		ground[mino] = TileIds.COBBLE
+		battles[mino] = {"id": "minotaur", "wild": false}
+		npcs.append({
+			"x": 50,
+			"y": 59,
+			"tex": "res://assets/characters/minotaur.png",
+			"line": "",
+			"scale_h": 96.0,
+		})
+
+	return {
+		"id": "east",
+		"title": TITLE,
+		"ground_sparse": ground,
+		"solid_sparse": solid,
+		"buildings": buildings,
+		"props": props,
+		"npcs": npcs,
+		"warps": warps,
+		"doors": doors,
+		"talks": talks,
+		"battles": battles,
+		"tall": tall,
+		"spawn": SPAWN,
+		"cols": COLS,
+		"rows": ROWS,
+		"indoor": false,
+		"draw_town_walls": false,
+		"paint_all_ground": false,
+		"default_ground": TileIds.WILD,
+	}
