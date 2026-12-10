@@ -118,7 +118,9 @@ static func build() -> Dictionary:
 	for p in props:
 		solid[p.y][p.x] = true
 
-	_add_npc(npcs, solid, talks, 27, 18, "res://assets/characters/villager-cat.png", "今天城里挺安静，井边的水也清。")
+	## Demo quest NPC: interact → event table (offer / turn-in). No dialog_id fallback
+	## so completed/abandoned idle chat uses the plain line below.
+	_add_npc(npcs, solid, talks, 27, 18, "res://assets/characters/villager-cat.png", "今天城里挺安静，井边的水也清。", "demo_cat", "")
 	_add_npc(npcs, solid, talks, 40, 18, "res://assets/characters/villager-rabbit.png", "花园的篱笆刚修过，别踩进去。")
 	_add_npc(npcs, solid, talks, 20, 31, "res://assets/characters/villager-wolf.png", "南门外面有牛头人，带上药水再出去。")
 
@@ -142,10 +144,29 @@ static func build() -> Dictionary:
 	}
 
 
-static func _add_npc(npcs: Array, solid: Array, talks: Dictionary, x: int, y: int, tex: String, line: String) -> void:
+static func _add_npc(
+	npcs: Array,
+	solid: Array,
+	talks: Dictionary,
+	x: int,
+	y: int,
+	tex: String,
+	line: String,
+	npc_id: String = "",
+	dialog_id: String = ""
+) -> void:
 	solid[y][x] = true
-	talks[Vector2i(x, y)] = line
-	npcs.append({"x": x, "y": y, "tex": tex, "line": line})
+	var cell := Vector2i(x, y)
+	if npc_id != "" or dialog_id != "":
+		talks[cell] = {"npc_id": npc_id, "dialog_id": dialog_id, "line": line}
+	else:
+		talks[cell] = line
+	var npc := {"x": x, "y": y, "tex": tex, "line": line}
+	if npc_id != "":
+		npc["npc_id"] = npc_id
+	if dialog_id != "":
+		npc["dialog_id"] = dialog_id
+	npcs.append(npc)
 
 
 static func _cobble_rect(ground: Array, x0: int, y0: int, x1: int, y1: int) -> void:

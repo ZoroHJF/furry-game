@@ -1,0 +1,73 @@
+# 数据导出约定
+
+配套总规范：`TECH_SPEC.md`。
+
+## 原稿与运行时
+
+- 原稿：`data/数值表.xlsx`、`data/文档表.xlsx`
+- 运行时：`data/export/*.json`（游戏只读这些文件，不读 xlsx）
+- 导出：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/export_tables.ps1`（需本机 Excel）
+- 加载：`scripts/data/game_data.gd`
+
+## 改数流程
+
+1. 在 Excel 改表（只改已接入行；新内容加在表末）
+2. 跑导出脚本（改表时建议先关闭 Excel 文件）
+3. 用 Godot F5 或 `tools/probe_*.gd` 验证
+
+## 导出文件一览
+
+| 文件 | 来源 |
+|------|------|
+| `meta.json` | 导出元信息 |
+| `rules.json` | 战斗规则（已接入键） |
+| `characters.json` / `levels.json` | 角色、等级 |
+| `monsters.json` | 怪物（含 `spawn_text`、`encounter_rate`） |
+| `skills.json` / `skill_effects.json` / `learn_skills.json` | 技能 |
+| `gear_types.json` / `gear.json` / `items.json` | 装备与道具（含技能书） |
+| `shops.json` | 店铺列表（kind/map/unlock/stock） |
+| `traits.json` / `races.json` / `race_items.json` | 特性、种族 |
+| `maps.json` | 地图登记册 |
+| `texts.json` | 文档表正文（含 `quests`、`story_dialogs`） |
+| `story_flags.json` | 剧情标记登记 |
+| `quests.json` / `quest_objectives.json` | 任务与目标 |
+| `dialogs.json` / `dialog_choices.json` | 对话节点与选项 |
+| `events.json` | 事件（触发 / 条件 / 动作 / once·repeat） |
+
+## 任务 / 事件 / 对话（骨架）
+
+- 数值表 sheet：`剧情标记`、`任务`、`任务目标`、`对话`、`对话选项`、`事件`（均需「接入=已接入」才导出）。
+- 文档表 sheet：`任务文案`、`对话文案` → `texts.json` 的 `quests` / `story_dialogs`。
+- 任务类型：`main` / `side` / `errand`；目标类型首批：`talk` / `goto` / `kill` / `collect` / `flag`。
+- 任务奖励列（数值表「任务」）：`奖励金币` / `奖励经验` / `奖励道具`（格式 `potion:1;qiaokeli:2`）→ `reward_gold` / `reward_exp` / `reward_items`；完成任务时发放。
+- 事件触发首批：`dialog_end` / `battle_won` / `battle_lost` / `item_gained` / `quest_status` / `interact` / `enter_map`。
+- 事件模式：`once`（写入存档 `fired_events`）/ `repeat`。
+- 示范：`q_demo_welcome`（对话猫村民 + 持有 ≥4 瓶药水）。
+- 查询：`GameData.quest_by_id` / `objectives_of_quest` / `dialog_by_id` / `choices_of_dialog` / `events_for_trigger` / `story_flag_def` / `quest_text` / `story_dialog_text`。
+
+## 商店
+
+- `商店位置`：地图 id（主城 `town`）
+- `开启条件`：空=常开；非空先写入 JSON，本批行为仍全开
+
+## 地图表
+
+登记 `map_id`、类型、父地图、出生点、遇怪率、数据源等。几何仍由 `scripts/maps/*_data.gd` 生成。
+
+## 怪物位置与遇怪率
+
+位置用地图 id（如 `east`），不要用中文地图名。怪物表含必填「遇怪率」列。
+
+| 写法 | 含义 | 遇怪率 |
+|------|------|--------|
+| `east 50, 59` | 定点 | 字段不生效 |
+| `east` | 该图全图随机 | 实际概率 = 地图遇怪率 × 怪物遇怪率 |
+| `east 高草` | 该图高草格（以后可加 `水面` 等区域名） | 同上 |
+
+多处用中文分号 `；` 分隔。
+
+技能 `anim` 短键本批由导出脚本对照表写入（咬→teeth 等）；长期可在技能表加 `anim键` 列。
+
+## Excel 注意
+
+- 「怪物」级别数据有效性范围应为 `C3:C200`，不可包含「位置」列（D），否则改位置会误报「只能填 1、2、3、4」。

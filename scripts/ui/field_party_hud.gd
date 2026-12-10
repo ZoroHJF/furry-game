@@ -34,6 +34,8 @@ func _ready() -> void:
 	Game.menu_screen_closed.connect(_on_field_resume)
 	Game.dialog_requested.connect(func(_t): _update_visibility())
 	Game.dialog_closed.connect(_on_field_resume)
+	Game.quest_ui_opened.connect(_update_visibility)
+	Game.quest_ui_closed.connect(_on_field_resume)
 	_rebuild()
 	_update_visibility()
 
@@ -55,7 +57,15 @@ func _on_field_resume(_a = null) -> void:
 
 
 func _update_visibility() -> void:
-	var show := not Game.in_battle and not Game.menu_open and not Game.dialog_open and not Game.transitioning and not Game.title_open
+	var show := (
+		not Game.in_battle
+		and not Game.menu_open
+		and not Game.dialog_open
+		and not Game.transitioning
+		and not Game.title_open
+		and not Game.quest_ui_open
+		and not Game.quest_offer_open
+	)
 	visible = show
 	_root.visible = show
 

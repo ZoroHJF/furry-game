@@ -1,0 +1,1 @@
+{"quests":[{"id":"q_demo_welcome","type":"main","desc_key":"q_demo_welcome.desc","reward_items":"potion:1","auto_start":false,"reward_exp":20,"reward_gold":50,"abandonable":true,"name_key":"q_demo_welcome.name","note":"骨架示范主线"}]}

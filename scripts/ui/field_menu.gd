@@ -22,9 +22,10 @@ var _main_note: Label
 var _main_buttons: Array = [] # Button
 var _main_actions: Array = [] # Callable
 var _archive: Control
+var _archive_panel: Panel
 var _archive_title: Label
 var _archive_hint: Label
-var _archive_back: Button
+var _archive_close: Button
 var _cards: Array = [] # {panel, title, line0, line1, foot, index}
 var _confirm: Control
 var _confirm_ask: Label
@@ -132,37 +133,30 @@ func _build_archive() -> void:
 	_archive.visible = false
 	_root.add_child(_archive)
 
-	var bg := Panel.new()
-	bg.position = Vector2(32, 16)
-	bg.size = Vector2(1216, 688)
-	bg.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.92), Color("e6c36a")))
-	_archive.add_child(bg)
+	_archive_panel = Panel.new()
+	_archive_panel.position = Vector2(32, 16)
+	_archive_panel.size = Vector2(1216, 688)
+	_archive_panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.92), Color("e6c36a")))
+	_archive.add_child(_archive_panel)
 
 	_archive_title = Label.new()
-	_archive_title.position = Vector2(64, 36)
+	_archive_title.position = Vector2(32, 20)
 	_archive_title.size = Vector2(400, 40)
 	_Ui.apply_label(_archive_title, 30)
-	_archive.add_child(_archive_title)
+	_archive_panel.add_child(_archive_title)
 
 	_cards.clear()
-	_cards.append(_make_card(64, 88, 1080, 156, 0))
+	_cards.append(_make_card(32, 72, 1080, 156, 0))
 	for i in 3:
-		_cards.append(_make_card(64, 260 + i * 116, 1080, 108, i + 1))
+		_cards.append(_make_card(32, 244 + i * 116, 1080, 108, i + 1))
 
 	_archive_hint = Label.new()
-	_archive_hint.position = Vector2(64, 640)
-	_archive_hint.size = Vector2(700, 30)
+	_archive_hint.position = Vector2(32, 624)
+	_archive_hint.size = Vector2(900, 30)
 	_Ui.apply_label(_archive_hint, 18, Color("c4a882"))
-	_archive.add_child(_archive_hint)
+	_archive_panel.add_child(_archive_hint)
 
-	_archive_back = Button.new()
-	_archive_back.text = "返回"
-	_archive_back.position = Vector2(976, 628)
-	_archive_back.size = Vector2(168, 52)
-	_Ui.apply_button(_archive_back)
-	_archive_back.pressed.connect(_back_to_main)
-	_archive_back.mouse_entered.connect(func(): _set_archive_cursor(4))
-	_archive.add_child(_archive_back)
+	_archive_close = _Ui.add_close_x(_archive_panel, _back_to_main)
 
 
 func _make_card(x: float, y: float, w: float, h: float, index: int) -> Dictionary:
@@ -171,7 +165,7 @@ func _make_card(x: float, y: float, w: float, h: float, index: int) -> Dictionar
 	panel.size = Vector2(w, h)
 	panel.clip_contents = true
 	panel.add_theme_stylebox_override("panel", _Ui.button_style(false))
-	_archive.add_child(panel)
+	_archive_panel.add_child(panel)
 
 	# Leave right side for portraits (slightly larger than before).
 	var face_reserve := 320.0 if h >= 140.0 else 270.0
@@ -298,7 +292,7 @@ func _build_confirm() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Game.in_battle or Game.transitioning or Game.dialog_open:
+	if Game.in_battle or Game.transitioning or Game.dialog_open or Game.quest_ui_open:
 		return
 	if Game.title_open and not _from_title:
 		return
@@ -393,8 +387,8 @@ func _activate_main(i: int) -> void:
 
 
 func _set_archive_cursor(i: int) -> void:
-	# 0..3 cards, 4 = back
-	_archive_cursor = clampi(i, 0, 4)
+	# 0..3 archive cards only; dismiss uses top-right × / keyboard X
+	_archive_cursor = clampi(i, 0, maxi(0, _cards.size() - 1))
 	_paint_archive_cursor()
 
 
@@ -403,15 +397,10 @@ func _paint_archive_cursor() -> void:
 		var card: Dictionary = _cards[i]
 		var on := i == _archive_cursor
 		card.panel.add_theme_stylebox_override("panel", _Ui.button_style(on))
-	if _archive_back:
-		_archive_back.add_theme_stylebox_override("normal", _Ui.button_style(_archive_cursor == 4))
 
 
 func _activate_archive(i: int) -> void:
 	_set_archive_cursor(i)
-	if i >= 4:
-		_back_to_main()
-		return
 	_ask_archive(i)
 
 
@@ -507,9 +496,9 @@ func _open_archive(loading: bool) -> void:
 	_refresh_cards()
 	_paint_archive_cursor()
 	_archive_hint.text = (
-		"点一个档案，确认后才会读取。"
+		"点一个档案，确认后才会读取。右上角 × 返回。"
 		if loading
-		else "点下面的档案，确认后才会保存。自动存档只能查看。"
+		else "点下面的档案，确认后才会保存。自动存档只能查看。右上角 × 返回。"
 	)
 
 

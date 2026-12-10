@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>任务界面预览 v3</title>
+<style>
+  :root {
+    --wood: #3e2c1c;
+    --wood-deep: #2a1c10;
+    --wood-hi: #5c4630;
+    --gold: #e6c36a;
+    --gold-dim: #c4a882;
+    --ink: #f6e7c1;
+    --ink-dim: #cbb892;
+    --mute: #9a8b74;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #1a1520;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 48px;
+  }
+  h1 { font-size: 18px; font-weight: 600; color: var(--gold); margin: 0 0 8px; }
+  .note { color: var(--mute); font-size: 13px; margin-bottom: 16px; max-width: 980px; text-align: center; line-height: 1.5; }
+  .stage {
+    width: 1120px;
+    height: 640px;
+    background: linear-gradient(180deg, #2c2418 0%, #1e1810 100%);
+    border: 3px solid var(--gold);
+    border-radius: 8px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.45);
+    position: relative;
+    padding: 18px 22px 16px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 12px;
+  }
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .title-row .t { font-size: 28px; font-weight: 700; letter-spacing: 0.12em; }
+  .close-x {
+    width: 44px; height: 44px;
+    border: 2px solid var(--gold);
+    background: var(--wood);
+    color: var(--ink);
+    border-radius: 4px;
+    font-size: 26px;
+    display: grid; place-items: center;
+    cursor: default;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 14px;
+    min-height: 0;
+  }
+  .col {
+    background: var(--wood-deep);
+    border: 2px solid var(--gold);
+    border-radius: 4px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 8px 0;
+    border: 2px solid var(--gold-dim);
+    background: var(--wood);
+    border-radius: 4px;
+    font-size: 16px;
+  }
+  .tab.on {
+    border-color: var(--gold);
+    background: var(--wood-hi);
+    box-shadow: inset 0 0 0 1px var(--gold);
+  }
+  .list { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+  .q-item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 10px;
+    background: #3a2a1a;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    font-size: 16px;
+  }
+  .q-item.sel { border-color: var(--gold); background: var(--wood-hi); }
+  .tag {
+    padding: 2px 8px;
+    border: 1px solid var(--gold-dim);
+    border-radius: 3px;
+    font-size: 13px;
+    color: var(--gold);
+  }
+  .star {
+    width: 36px; height: 36px;
+    border: 2px solid var(--gold-dim);
+    border-radius: 4px;
+    background: #1a120c;
+    color: var(--gold);
+    font-size: 22px;
+    display: grid; place-items: center;
+  }
+  .star.on {
+    border-color: var(--gold);
+    background: #4a3a20;
+    box-shadow: 0 0 8px rgba(230, 195, 106, 0.35);
+  }
+  .star.off { color: #6a5a48; }
+  .detail-head { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+  .detail-type { color: var(--gold-dim); font-size: 14px; margin-bottom: 10px; }
+  .detail-desc { color: var(--ink-dim); font-size: 15px; line-height: 1.55; margin-bottom: 14px; }
+  .section-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--gold);
+    margin: 6px 0 8px;
+    letter-spacing: 0.06em;
+  }
+  .obj-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 8px 0;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .box {
+    width: 18px; height: 18px;
+    border: 2px solid var(--gold);
+    border-radius: 2px;
+    flex: 0 0 auto;
+    margin-top: 2px;
+    background: #1a120c;
+    display: grid; place-items: center;
+    font-size: 12px;
+    color: var(--gold);
+  }
+  .box.done { background: #4a3a20; }
+  .reward-money {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .reward-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #3a2a1a;
+    border: 1px solid #6a5438;
+    border-radius: 4px;
+    font-size: 15px;
+  }
+  .reward-chip .num { color: var(--gold); font-weight: 700; }
+  .reward-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .item-slot {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    border: 2px solid var(--gold);
+    border-radius: 4px;
+    background: #1a120c;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .item-slot:hover { box-shadow: 0 0 0 2px rgba(230,195,106,.45); }
+  .item-slot img {
+    width: 40px;
+    height: 40px;
+    image-rendering: pixelated;
+  }
+  .item-slot .qty {
+    position: absolute;
+    right: 2px;
+    bottom: 1px;
+    min-width: 16px;
+    padding: 0 3px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff4d4;
+    text-shadow: 0 1px 2px #000, 0 0 3px #000;
+    line-height: 1.1;
+  }
+  .footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  .btn {
+    padding: 10px 22px;
+    border: 2px solid var(--gold);
+    background: var(--wood);
+    color: var(--ink);
+    border-radius: 4px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .btn.warn {
+    background: #4a2818;
+    border-color: #d4a060;
+  }
+  .legend {
+    margin-top: 18px;
+    max-width: 1120px;
+    color: #b0a090;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .legend b { color: var(--gold); }
+  .popup-mask {
+    position: absolute; inset: 0;
+    background: rgba(0,0,0,.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
+  .popup-mask.show { display: flex; }
+  .popup {
+    width: 420px;
+    background: var(--wood-deep);
+    border: 2px solid var(--gold);
+    border-radius: 6px;
+    padding: 16px 18px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.5);
+  }
+  .popup.narrow { width: 380px; }
+  .popup h3 { margin: 0 0 10px; font-size: 20px; color: var(--gold); }
+  .popup .row {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+  .popup .icon-box {
+    width: 64px; height: 64px;
+    border: 2px solid var(--gold);
+    border-radius: 4px;
+    background: #1a120c;
+    display: grid; place-items: center;
+  }
+  .popup .icon-box img { width: 48px; height: 48px; image-rendering: pixelated; }
+  .popup p { margin: 0; color: var(--ink-dim); font-size: 14px; line-height: 1.55; }
+  .popup .meta { margin-top: 8px; font-size: 13px; color: var(--mute); }
+  .popup .actions {
+    margin-top: 14px;
+    display: flex;
+    gap: 10px;
+  }
+  .popup .actions .btn { flex: 1; text-align: center; }
+  .popup .actions .btn.danger {
+    background: #6a2a1a;
+    border-color: #e09060;
+  }
+</style>
+</head>
+<body>
+  <h1>任务界面预览 v3</h1>
+  <p class="note">
+    道具奖励单独一排、只显示图标 + 右下角数量；点图标看详情。<br/>
+    去掉底栏「关闭」（只用右上 ×）；「放弃任务」移到右下，并有二次确认。
+  </p>
+
+  <div class="stage" id="stage">
+    <div class="title-row">
+      <div class="t">任务</div>
+      <div class="close-x" title="关闭">×</div>
+    </div>
+
+    <div class="cols">
+      <div class="col">
+        <div class="tabs">
+          <div class="tab on">已接取</div>
+          <div class="tab">已完成</div>
+        </div>
+        <div class="list">
+          <div class="q-item sel">
+            <span class="tag">主线</span>
+            <span>初入主城</span>
+            <span class="star on">★</span>
+          </div>
+          <div class="q-item">
+            <span class="tag">支线</span>
+            <span>（示例）井边的传闻</span>
+            <span class="star on">★</span>
+          </div>
+          <div class="q-item">
+            <span class="tag">委托</span>
+            <span>（示例）药店进货</span>
+            <span class="star off">☆</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="detail-head">初入主城</div>
+        <div class="detail-type">主线</div>
+        <div class="detail-desc">在主城找猫村民打听消息，并准备好足够的药水再出门。</div>
+
+        <div class="section-title">任务目标</div>
+        <div class="obj-row">
+          <div class="box done">✓</div>
+          <div>与主城猫村民交谈 (1/1)</div>
+        </div>
+        <div class="obj-row">
+          <div class="box"></div>
+          <div>准备至少4瓶小治疗药水 (3/4)</div>
+        </div>
+
+        <div class="section-title">任务奖励</div>
+        <div class="reward-money">
+          <div class="reward-chip">金币 <span class="num">50</span></div>
+          <div class="reward-chip">经验 <span class="num">20</span></div>
+        </div>
+        <div class="reward-items">
+          <div class="item-slot" id="rewardPotion" title="点击查看说明">
+            <img alt="小治疗药水" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect x='14' y='3' width='12' height='5' rx='1' fill='%23c4a882'/><path d='M12 10h16l3 5v16a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V15l3-5z' fill='%23c43a3a' stroke='%23e6c36a' stroke-width='1.5'/><ellipse cx='20' cy='24' rx='6' ry='3.5' fill='%23e07070' opacity='.55'/></svg>" />
+            <span class="qty">1</span>
+          </div>
+          <div class="item-slot" title="示例：巧克力 ×2（示意多道具）">
+            <img alt="巧克力" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect x='8' y='10' width='24' height='20' rx='3' fill='%236b3a22' stroke='%23e6c36a' stroke-width='1.5'/><path d='M8 20h24M20 10v20' stroke='%23c4a882' stroke-width='1.2'/></svg>" />
+            <span class="qty">2</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <button class="btn warn" type="button" id="btnAbandon">放弃任务</button>
+    </div>
+
+    <!-- 道具详情 -->
+    <div class="popup-mask" id="itemPopup">
+      <div class="popup">
+        <h3>小治疗药水</h3>
+        <div class="row">
+          <div class="icon-box">
+            <img alt="" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect x='14' y='3' width='12' height='5' rx='1' fill='%23c4a882'/><path d='M12 10h16l3 5v16a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V15l3-5z' fill='%23c43a3a' stroke='%23e6c36a' stroke-width='1.5'/></svg>" />
+          </div>
+          <div>
+            <p>回复 50 点生命。可以在背包或战斗里使用。</p>
+            <div class="meta">分类：消耗品 · 售价 50 金币 · 品质 1</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn" type="button" id="closeItemPopup">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 放弃二次确认 -->
+    <div class="popup-mask" id="abandonPopup">
+      <div class="popup narrow">
+        <h3>确认放弃？</h3>
+        <p>确定要放弃任务「初入主城」吗？放弃后进度将清除，需要重新接取。</p>
+        <div class="actions">
+          <button class="btn" type="button" id="cancelAbandon">取消</button>
+          <button class="btn danger" type="button" id="confirmAbandon">确认放弃</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div><b>本版改动：</b>金币/经验一行，道具图标单独下一行；图标右下角数量；无道具名；点图标出详情。</div>
+    <div><b>关闭：</b>仅右上 ×；底栏不再有「关闭」。</div>
+    <div><b>放弃：</b>按钮在右下；点击后弹出二次确认，确认才放弃。</div>
+  </div>
+
+<script>
+  const itemPopup = document.getElementById("itemPopup");
+  const abandonPopup = document.getElementById("abandonPopup");
+  document.getElementById("rewardPotion").addEventListener("click", () => itemPopup.classList.add("show"));
+  document.getElementById("closeItemPopup").addEventListener("click", () => itemPopup.classList.remove("show"));
+  itemPopup.addEventListener("click", (e) => { if (e.target === itemPopup) itemPopup.classList.remove("show"); });
+  document.getElementById("btnAbandon").addEventListener("click", () => abandonPopup.classList.add("show"));
+  document.getElementById("cancelAbandon").addEventListener("click", () => abandonPopup.classList.remove("show"));
+  document.getElementById("confirmAbandon").addEventListener("click", () => abandonPopup.classList.remove("show"));
+  abandonPopup.addEventListener("click", (e) => { if (e.target === abandonPopup) abandonPopup.classList.remove("show"); });
+</script>
+</body>
+</html>

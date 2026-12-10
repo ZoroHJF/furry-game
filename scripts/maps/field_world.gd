@@ -121,8 +121,35 @@ func on_player_cell(cell: Vector2i) -> void:
 	if _warps.has(cell):
 		_trigger_warp(_warps[cell])
 		return
-	if _tall.has(cell) and randf() < _GameData.encounter_rate():
-		Game.start_battle(true)
+	_try_random_encounter(cell)
+
+
+func _zone_tags_at(cell: Vector2i) -> Array:
+	## Extensible cell tags. "高草" now; later e.g. "水面".
+	var tags: Array = []
+	if _tall.has(cell):
+		tags.append("高草")
+	return tags
+
+
+func _try_random_encounter(cell: Vector2i) -> void:
+	var map_rate := _GameData.encounter_rate(Game.map_id)
+	if map_rate <= 0.0:
+		return
+	var hits: Array = []
+	for tag in _zone_tags_at(cell):
+		for mon in _GameData.monsters_for_zone(Game.map_id, str(tag)):
+			var p := map_rate * float(mon.get("encounter_rate", 1.0))
+			if randf() < p:
+				hits.append(mon)
+	for mon2 in _GameData.monsters_for_map_wild(Game.map_id):
+		var p2 := map_rate * float(mon2.get("encounter_rate", 1.0))
+		if randf() < p2:
+			hits.append(mon2)
+	if hits.is_empty():
+		return
+	var pick: Dictionary = hits[randi() % hits.size()]
+	Game.start_battle(true, str(pick.get("id", "")))
 
 
 func _on_party_changed() -> void:
@@ -267,10 +294,10 @@ func _update_follower_poses() -> void:
 
 
 func try_interact(from: Vector2i, facing: String) -> void:
-	if Game.transitioning or Game.in_battle or Game.menu_open:
+	if Game.transitioning or Game.in_battle or Game.menu_open or Game.quest_ui_open:
 		return
 	if Game.dialog_open:
-		Game.close_dialog()
+		Game.dialog_advance()
 		return
 	var dir := Vector2i.ZERO
 	match facing:
@@ -285,7 +312,7 @@ func try_interact(from: Vector2i, facing: String) -> void:
 	var target := from + dir
 	if _battles.has(target):
 		var b: Dictionary = _battles[target]
-		Game.start_battle(bool(b.get("wild", false)))
+		Game.start_battle(bool(b.get("wild", false)), str(b.get("id", "")), target)
 		return
 	if _doors.has(target):
 		var room_id: String = _doors[target]
@@ -304,6 +331,16 @@ func _handle_talk(talk) -> void:
 		var open_kind := str(talk.get("open", ""))
 		if open_kind != "":
 			Game.open_menu_screen(open_kind)
+			return
+		var npc_id := str(talk.get("npc_id", talk.get("npc", "")))
+		var dialog_id := str(talk.get("dialog_id", talk.get("dialog", "")))
+		if npc_id != "":
+			Game.notify_interact(npc_id)
+		## If interact event did not open a dialog / offer (already fired / no match), fall back.
+		if not Game.dialog_open and not Game.quest_offer_open and dialog_id != "":
+			Game.begin_story_dialog(dialog_id)
+			return
+		if Game.dialog_open or Game.quest_offer_open:
 			return
 		var text := str(talk.get("text", talk.get("line", "")))
 		if text != "":

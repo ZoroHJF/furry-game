@@ -1,0 +1,1 @@
+{"race_name_to_id":{"狼":"wolf","狮":"lion","龙":"dragon","豹":"leopard","犬":"dog","虎":"tiger"},"race_items":[{"id":"special1","message":"糟糕，狗不能吃巧克力","item_id":"qiaokeli","param":"","effect":"death","race_id":"dog"}]}

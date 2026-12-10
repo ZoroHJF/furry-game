@@ -1,11 +1,26 @@
 # Godot 工程进度
 
+规范文档：`docs/TECH_SPEC.md`（总约定）、`docs/DATA_EXPORT.md`（Excel→JSON）。
+
 ## 当前阶段
 
-字段、战斗多卡/道具、草丛遇怪、菜单与商店可玩。美术暂缓。旧 Canvas 版仍在 `D:\WorkStation\`。
+可玩骨架已通：字段（主城 / 东方 / 室内）、战斗多卡与道具、表驱动刷怪与商店、菜单、封面标题；**任务 / 事件 / 剧情骨架 A～F 已落地**（示范主线 `q_demo_welcome` 可玩通）。数值以 Excel 为原稿，经导出 JSON 进游戏。美术 polish、锻造、正式主线内容量仍待扩展。旧 Canvas 版仍在 `D:\WorkStation\`。
 
 ## 已完成
 
+- 2026-12-10 接取流程调整：先与 NPC 走完任务介绍对话，对话结束后才弹「是否接取任务【名】」；确认后接取并记开场目标完成。示范：对话→确认→凑药水→回 NPC 交任务领奖。
+- 2026-12-10 任务系统修正：接取二次确认；书本 icon 抠透明底；任务界面透明度对齐背包；放弃后可再接；奖励数量字加大；示范须回 NPC 交任务。动作 `offer_quest:id`。无头 `probe_quest_flow` PASS。
+- 2026-12-10 任务 UI 修正 + 界面 v3 落地：`quest_hud` 用 `Button.icon` 直载书本图（修右侧格子布遮挡）；接取自动钉选；引导栏目标带 `(当前/需要)` 如 `(3/4)`。任务界面按确认预览重做：左列表+★追踪（≤2）/ 右详情目标进度+奖励（金币/经验/道具图标可点说明）；仅右上 × 关闭；放弃在右下并二次确认。Excel 任务表增 `奖励金币/经验/道具`，完成时发奖。无头 `probe_quest_hud_fix` / `probe_quest_ui` PASS。预览：`docs/quest-screen-preview.html`。
+- 2026-12-10 任务/事件/剧情 **步骤 F（串联与回归）**：无头 `probe_quest_flow` 跑通「猫交互→对话分支→钉选→买/凑药水→完成→once 读档不重触发→闲聊/购买兼容」；回归 PASS：`probe_quest_data` / `quest_save` / `event_once` / `dialog_branch` / `quest_ui` / `growth` / `shop` / `shop_ui` / `menus` / `close_x` / `follow` / `spawns` / `battle_ext` / `gear_popup`。骨架批次收尾；未决见下方「未解决」。
+- 2026-12-10 任务/事件/剧情 **步骤 E（任务 UI）**：书本 icon `assets/ui/quest-book.png`；`quest_hud.gd`（右侧 icon + 半透明引导栏，宽 1/6、底不过下 1/3，空文案固定提示，点击无反馈；点 icon 开界面）；`quest_screen.gd`（已接取/已完成、详情目标勾选、右侧钉选≤2、放弃/关闭/×）；挂 `main.tscn` layer 6/32；**未写入** `menu_screens.gd`。调试坐标标签左移避让。无头 `probe_quest_ui` PASS。
+- 2026-12-10 任务/事件/剧情 **步骤 D（对话运行时）**：`dialog_runtime.gd` 节点/分支/`next`；对话框显示选项（方向键选、Z 确认）；`dialog_advance` 统一推进；主城猫村民 (27,18) 挂 `npc_id=demo_cat` + `dialog_id=dlg_demo_cat_01`（先 `notify_interact` 再回退开对话）；其它村民仍一句闲聊。无头 `probe_dialog_branch` PASS；`probe_event_once` 回归 PASS。
+- 2026-12-10 任务/事件/剧情 **步骤 C（事件运行时）**：`event_runtime.gd` 按触发匹配条件与动作，`once` 写入 `fired_events`；挂钩 `add_item`（item_gained）、`close_dialog`/`begin_story_dialog`（dialog_end）、战斗胜/败、任务状态变化、`notify_interact`；读档 `suppress_story_triggers`；深度上限防环。示范链路：交互接任务→对话收尾目标1→药水凑齐目标2→任务完成记账。无头 `probe_event_once` PASS。对话树分支与地图 NPC 挂接仍属步骤 D。
+- 2026-12-10 任务/事件/剧情 **步骤 B（状态与存档）**：`Game` 增加 `story_flags` / `fired_events` / `quest_log` / `tracked_quests`；`story_state.gd`（标记、条件解析、once 账本）与 `quest_runtime.gd`（接取/目标/钉选≤2/放弃/完成自动摘钉）；`SaveSystem.capture/apply_snap` 读写上述字段，旧档缺字段按空/默认；`reset_new_game` 清空；预留 `quest_ui_open`。无头 `probe_quest_save` PASS。事件自动触发与对话 UI 仍未接线（步骤 C/D）。
+- 2026-12-10 任务/事件/剧情 **步骤 A（表结构与导出）**：数值表新增「剧情标记 / 任务 / 任务目标 / 对话 / 对话选项 / 事件」；文档表新增「任务文案 / 对话文案」；导出 `story_flags`/`quests`/`quest_objectives`/`dialogs`/`dialog_choices`/`events` 与 texts 桶；`GameData` 增加查询 API；示范 `q_demo_welcome`（对话 + 持有≥4药水）。无头 `probe_quest_data` PASS。运行时/存档/UI 尚未接线（步骤 B 起）。
+- 2026-12-10 菜单关闭统一：去掉各子界面散落的「关闭/返回」按钮；背包/小队/装备/技能/商店与介绍弹窗、存读档页改为面板右上角方形「×」（`UiStyle.add_close_x`），点击等同原返回逻辑与键盘 X。主菜单列表「关闭」保留。无头 `probe_close_x` / `probe_gear_popup` / `probe_menus` PASS。
+- 2026-12-10 装备 UX：点背包装备或已穿栏位 → 窄框介绍弹窗（售价、有加成属性、简介；表有 `specials`/`set_bonus` 则显示）→ **同一按钮**在「穿戴 / 卸下」间切换；弹窗用 × 关闭。背包选中装备用**同一套文案**（`_format_gear_info_text`），仅查看、不能穿脱。无头 `probe_gear_popup` / `probe_gear_info_text` / `probe_menus` PASS。约定写入 `docs/TECH_SPEC.md`。
+- 2026-12-10 怪物刷怪接表：位置用地图 id；`地图 坐标` 定点（遇怪率字段无效）、`地图` 全图随机、`地图 高草` 区域遇怪；实际概率 = 地图遇怪率 × 怪物遇怪率。开战传 `monster_id`，战斗 / 掉落 / 立绘按怪；定点清除 `cleared_fixed`。史莱姆 `east 高草` 已进表。无头 `probe_spawns` PASS。
+- 2026-12-10 数据入口：Excel 为原稿，`tools/export_tables.ps1` → `data/export/*.json`；`GameData` 改读 JSON。数值表新增「地图」登记册；商店含「商店位置」「开启条件」（条件本批只存不锁）。牛头人按表 atk=20、属性土。文档表正文进 `texts.json`。Excel「怪物」级别校验范围修为仅 C 列。无头 `probe_growth` / `probe_shop` / `probe_shop_ui` / `probe_menus` / `probe_follow` / `probe_battle_ext` PASS。文档：`docs/TECH_SPEC.md`、`docs/DATA_EXPORT.md`。
 - 2026-12-09 战斗卡去掉星星、加方形头像；进出战斗用闪白+左右交替帘幕过渡（`battle_transition.gd`）。
 - 2026-12-09 字段左上角出战信息栏：按出战人数上下叠排，单条约 160×90（屏宽/高 1/8），左正方形头像、右 HP/MP/经验条；仅字段显示，菜单/对话/战斗时隐藏。
 - 2026-12-09 战斗多卡：出战成员分卡行动、已行动提示、全员行动后怪物回合；战场多角色立绘；倒下退出出战。战斗道具：消耗品列表→指定存活伙伴。高草（东方图 24,32–39,39）踩完一步 5% 遇怪。技能书图标按 `grade` 用 skillbook1–4。无头 `probe_battle_ext` PASS。
@@ -20,14 +35,32 @@
 
 ## 进行中
 
-无（美术暂缓）
+无（任务/事件/剧情骨架批次已收尾；内容填表与新系统另开任务）。
 
 ## 下一步
 
-1. 锻造界面
-2. 高草晃动与纵深细化
-3. 2D 光照、兽人精华 UI
-4. 技能状态效果（降攻防、禁行动等）完整结算
+1. 用 Excel 填正式主线/支线任务与对话（沿用现表结构）
+2. 锻造界面
+3. 高草晃动与纵深细化
+4. 2D 光照、兽人精华 UI
+5. 技能状态效果完整结算
+6. 商店「开启条件」按剧情标记真正上锁；`enter_map` 进图事件按需挂字段
+7. （低优先）地图传送表 / 固定遇敌表；渐进拆 `menu_screens.gd`
+
+## 未解决 / 已知限制（任务骨架批次）
+
+- 仅示范任务 `q_demo_welcome`；正式剧情内容未填。
+- 对话中途存档仍建议避免（对话打开时存档页可被菜单挡住一部分，未做「对话中禁止存档」硬锁）。
+- `enter_map` 事件 API 已有，字段换图未自动派发（防读档误触）。
+- 任务目标类型 `goto` / `kill` 表已预留，运行时未做专用进度钩（示范用 `talk` + `collect`）。
+- 书本 icon 为 JPG 转 PNG，背景非完美透明，小图标下可接受。
+- 未在编辑器内做完整 F5 手玩验收（以无头探针为准）；请策划 F5 走一遍猫村民→药店流程。
+
+## 技术债（有意暂缓）
+
+- `menu_screens.gd`：现有背包/小队/装备/技能/商店 **暂不拆**（低优先）。**新 UI 禁止再堆进该文件**；任务日志等走新脚本 + `menu_screen_open`。开工进度分析必须点名此项。见 `TECH_SPEC.md` §6。
+- 技能状态效果表有数据、战斗未完整结算。
+- 锻造菜单占位；商店开启条件未锁；Tiled / Excel 地图几何未接通。
 
 ## 已完成（续）
 
@@ -38,4 +71,11 @@
 
 ## 已定决定
 
+- 2026-12-10 数值以 Excel 为唯一原稿；运行时只读 `data/export/*.json`；改表后须跑 `tools/export_tables.ps1`。不在运行时读 xlsx。
+- 2026-12-10 审计落地选型：A1/B1/C2/D1/E2——牛头人等战斗数值以表为准；含文档表正文；技能 anim 固定对照表；商店加地图位置 + 开启条件列（条件本批只存不锁）。
+- 2026-12-10 地图 id 以「地图」表为准；商店位置、怪物位置均填地图 id（如 `town`/`east`），不用中文地图名。几何仍由 `*_data.gd` 生成。
+- 2026-12-10 刷怪位置写法：`map x,y` 定点 / `map` 全图随机 / `map 高草` 区域；野遇实际率 = 地图遇怪率 × 怪物遇怪率；定点忽略怪物遇怪率。
+- 2026-12-10 装备介绍弹窗：窄框 + 单按钮穿/卸切换；背包与装备界面共用介绍文案，背包只读。
+- 2026-12-10 拆分 `menu_screens.gd`：**暂不拆**（低优先）。同时硬性约定：**新界面不得再写入该文件**；新建脚本/场景，经 `Game.menu_screen_open` 挂载。下次功能开工前的进度分析须识别并遵守（任务/剧情 UI 尤其适用）。见 `TECH_SPEC.md` §6。
 - 2026-12-09 以 Godot 4 重做，不移植旧 JS 运行时。素材与策划表继承。日常预览用编辑器 F5，不以浏览器为主。
+- 2026-12-09 优先功能迁移；美术 polish 不挡玩法。

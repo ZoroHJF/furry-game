@@ -161,7 +161,7 @@ static func retune_vital(current: int, base_max: int, before_bonus: int, after_b
 
 
 static func gold_after_defeat(gold: int) -> int:
-	return int(floor(float(gold) * 0.5))
+	return int(floor(float(gold) * GameData.defeat_gold_keep()))
 
 
 static func flee_chance(rank: int, ally_level: int, monster_level: int, rule: Dictionary) -> Dictionary:

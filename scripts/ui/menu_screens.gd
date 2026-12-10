@@ -33,6 +33,7 @@ var _gear_who: String = "zoro"
 var _gear_tab: int = 1
 var _gear_note: String = ""
 var _gear_pop: Control
+var _gear_pop_detail: bool = false ## true = equipment detail (nav buttons); false = skill popup
 
 # Skills
 var _skill_aim: String = ""
@@ -132,6 +133,7 @@ func _clear_host() -> void:
 		child.queue_free()
 	_host = null
 	_gear_pop = null
+	_gear_pop_detail = false
 	_shop_icon = null
 	_shop_detail_title = null
 	_shop_detail_body = null
@@ -169,6 +171,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _gear_pop != null and is_instance_valid(_gear_pop):
+		if _gear_pop_detail:
+			if _nav.handle_vertical(event):
+				get_viewport().set_input_as_handled()
+			return
 		if _Nav.pressed_accept(event):
 			_on_back()
 			get_viewport().set_input_as_handled()
@@ -220,8 +226,7 @@ func _on_back() -> void:
 		_close_field()
 		return
 	if _gear_pop != null and is_instance_valid(_gear_pop):
-		_gear_pop.queue_free()
-		_gear_pop = null
+		_close_gear_pop(_gear_pop_detail and _kind == Kind.GEAR)
 		return
 	_close_to_menu()
 
@@ -247,6 +252,12 @@ func _btn(parent: Control, text: String, x: float, y: float, w: float, h: float,
 	parent.add_child(b)
 	_nav.add(b, act)
 	return b
+
+
+## Panel top-right ×; default act matches keyboard X (`_on_back`).
+func _add_close_x(parent: Control, on_press: Callable = Callable()) -> Button:
+	var act: Callable = on_press if on_press.is_valid() else _on_back
+	return _Ui.add_close_x(parent, act)
 
 
 func _label(parent: Control, text: String, x: float, y: float, w: float, h: float, size: int = 20, color: Color = Color("f6e7c1")) -> Label:
@@ -387,11 +398,6 @@ func _open_bag() -> void:
 			row.pressed.connect(act)
 			list.add_child(row)
 			_nav.add(row, act)
-		_btn(bg, "返回", left_x, 600, 160, 48, func():
-			_bag_aim = ""
-			_note.text = ""
-			_open_bag()
-		)
 		_show_bag_detail(_bag_aim)
 	else:
 		var cat := str(tabs[_bag_tab].id)
@@ -415,17 +421,17 @@ func _open_bag() -> void:
 			b2.pressed.connect(act2)
 			list.add_child(b2)
 			_nav.add(b2, act2, {"key": k})
-		_btn(bg, "关闭", left_x + left_w - 176, 600, 160, 48, _close_to_menu)
 		_nav.on_change = func(i: int):
 			var data = _nav.data_at(i)
 			if typeof(data) == TYPE_DICTIONARY and str(data.get("key", "")) != "":
 				_show_bag_detail(str(data.key))
+	_add_close_x(bg)
 	_nav.set_cursor(0)
 	if _bag_aim == "" and _nav.size() > 0:
 		var first = _nav.data_at(0)
 		if typeof(first) == TYPE_DICTIONARY and str(first.get("key", "")) != "":
 			_show_bag_detail(str(first.key))
-	_note.text = "左右切换分类，上下选择，Z 确定，X 返回。"
+	_note.text = "左右切换分类，上下选择，Z 确定；右上角 × 或键盘 X 关闭。"
 
 
 func _show_bag_detail(key: String) -> void:
@@ -438,19 +444,20 @@ func _show_bag_detail(key: String) -> void:
 	_bag_icon.texture = load(path) if path != "" else null
 	_set_quality_icon_bg(_bag_icon_bg, key)
 	_bag_detail_title.text = str(item_def.get("name", key))
-	var lines: PackedStringArray = []
-	lines.append("价值：%d金币" % int(item_def.get("price", 0)))
-	lines.append("")
-	var desc = item_def.get("desc", [])
-	if typeof(desc) == TYPE_ARRAY:
-		for d in desc:
-			lines.append(str(d))
-	if str(item_def.get("cat", "")) == "gear" or not _GameData.gear_by_id(key).is_empty():
-		if lines.size() <= 2:
-			lines.append(_GameData.gear_note())
-		for s in _GameData.gear_stat_lines(item_def):
-			lines.append(s)
-	_bag_detail_body.text = "\n".join(lines)
+	var gear_def: Dictionary = _GameData.gear_by_id(key)
+	if not gear_def.is_empty():
+		_bag_detail_body.text = _format_gear_info_text(gear_def)
+	else:
+		var lines: PackedStringArray = []
+		lines.append("售价：%d 金币" % int(item_def.get("price", 0)))
+		lines.append("")
+		var desc = item_def.get("desc", [])
+		if typeof(desc) == TYPE_ARRAY:
+			for d in desc:
+				lines.append(str(d))
+		elif str(desc) != "":
+			lines.append(str(desc))
+		_bag_detail_body.text = "\n".join(lines)
 	_bag_detail_body.add_theme_color_override("font_color", Color("f6e7c1"))
 
 
@@ -466,7 +473,7 @@ func _on_bag_item(key: String) -> void:
 		_open_bag()
 		return
 	if not _GameData.gear_by_id(key).is_empty():
-		_note.text = _GameData.gear_note()
+		_note.text = "背包里只能查看装备，请到装备界面穿戴。"
 		return
 	_note.text = "现在还用不上。"
 
@@ -498,8 +505,9 @@ func _refresh_party() -> void:
 			if i >= 0 and i < member_count and _party_member != i:
 				_party_member = i
 				_refresh_party()
+	_add_close_x(bg)
 	_nav.set_cursor(clampi(keep, 0, maxi(0, _nav.size() - 1)))
-	_note.text = _party_note if _party_note != "" else "方向键移动，Z 确定，X 返回。"
+	_note.text = _party_note if _party_note != "" else "方向键移动，Z 确定；右上角 × 或键盘 X 关闭。"
 
 
 func _draw_party_main(bg: Panel) -> void:
@@ -613,7 +621,6 @@ func _draw_party_main(bg: Panel) -> void:
 		_party_cursor = 0
 		_refresh_party()
 	)
-	_btn(bg, "返回", 1012, 612, 168, 52, _close_to_menu)
 
 
 func _draw_party_skills(bg: Panel) -> void:
@@ -659,17 +666,21 @@ func _draw_party_skills(bg: Panel) -> void:
 		row.add_child(toggle)
 		_nav.add(row, act)
 		_btn(bg, "详情", 960, y, 88, 52, func(): _show_skill_popup(sk))
-	_btn(bg, "返回", 1012, 612, 168, 52, func():
-		_party_page = "main"
-		_party_note = ""
-		_party_cursor = _party_member
-		_refresh_party()
-	)
+
+
+func _close_gear_pop(refresh_gear: bool = false) -> void:
+	if _gear_pop != null and is_instance_valid(_gear_pop):
+		_gear_pop.queue_free()
+	_gear_pop = null
+	_gear_pop_detail = false
+	if refresh_gear and _kind == Kind.GEAR:
+		_refresh_gear()
 
 
 func _show_skill_popup(sk: Dictionary) -> void:
 	if _gear_pop:
 		_gear_pop.queue_free()
+	_gear_pop_detail = false
 	var overlay := Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(overlay)
@@ -679,8 +690,7 @@ func _show_skill_popup(sk: Dictionary) -> void:
 	dim.color = Color(0.03, 0.02, 0.015, 0.62)
 	dim.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed:
-			overlay.queue_free()
-			_gear_pop = null
+			_close_gear_pop(false)
 	)
 	overlay.add_child(dim)
 	var panel := Panel.new()
@@ -693,16 +703,7 @@ func _show_skill_popup(sk: Dictionary) -> void:
 	_label(panel, "魔力：%d" % int(sk.get("mp", 0)), 320, 84, 280, 28, 22, Color("e6c36a"))
 	var body := _label(panel, str(sk.get("effect_text", "效果还没写。")), 40, 144, 600, 160, 22)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var close := Button.new()
-	close.text = "关闭"
-	close.position = Vector2(440, 300)
-	close.size = Vector2(180, 48)
-	_Ui.apply_button(close)
-	close.pressed.connect(func():
-		overlay.queue_free()
-		_gear_pop = null
-	)
-	panel.add_child(close)
+	_add_close_x(panel, func(): _close_gear_pop(false))
 
 
 # ---------- Gear ----------
@@ -721,7 +722,6 @@ func _refresh_gear() -> void:
 	_label(bg, "装备", 28, 12, 200, 40, 32)
 	if _gear_note != "":
 		_label(bg, _gear_note, 140, 20, 600, 28, 22, Color("e6c36a"))
-	_btn(bg, "返回", 1068, 8, 140, 50, _close_to_menu)
 
 	var left_x := 20.0
 	var left_y := 70.0
@@ -891,12 +891,13 @@ func _refresh_gear() -> void:
 		icon2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell_btn.add_child(icon2)
 		var item: String = str(gid)
-		var wear_act := func(): _wear_from_bag(item)
-		cell_btn.pressed.connect(wear_act)
+		var open_act := func(): _show_gear_popup(item)
+		cell_btn.pressed.connect(open_act)
 		grid.add_child(cell_btn)
-		_nav.add(cell_btn, wear_act)
+		_nav.add(cell_btn, open_act)
+	_add_close_x(bg)
 	_nav.set_cursor(0)
-	_note.text = _gear_note if _gear_note != "" else "左右切装备页，上下选择，Z 穿脱，X 返回。"
+	_note.text = _gear_note if _gear_note != "" else "左右切装备页，Z 查看介绍；右上角 × 或键盘 X 关闭。"
 
 
 func _on_doll_slot(slot: String) -> void:
@@ -906,13 +907,142 @@ func _on_doll_slot(slot: String) -> void:
 		_gear_note = "这里还空着。"
 		_refresh_gear()
 		return
-	_gear_note = Game.take_off_gear(_gear_who, slot)
-	_refresh_gear()
+	_show_gear_popup(gid)
 
 
-func _wear_from_bag(gear_id: String) -> void:
-	_gear_note = Game.wear_gear(_gear_who, gear_id)
-	_refresh_gear()
+func _is_wearing_gear(who: String, gear_id: String) -> bool:
+	var gear_def: Dictionary = _GameData.gear_by_id(gear_id)
+	if gear_def.is_empty():
+		return false
+	var set: Dictionary = Game.gear_sets.get(who, {})
+	return str(set.get(str(gear_def.get("slot", "")), "")) == gear_id
+
+
+func _gear_desc_text(gear_def: Dictionary) -> String:
+	var desc = gear_def.get("desc", [])
+	if typeof(desc) == TYPE_ARRAY and desc.size() > 0:
+		var lines := PackedStringArray()
+		for d in desc:
+			lines.append(str(d))
+		return "\n".join(lines)
+	var one := str(gear_def.get("effect_text", ""))
+	if one != "":
+		return one
+	return "还没有说明。"
+
+
+func _format_gear_info_text(gear_def: Dictionary) -> String:
+	## Shared copy for bag preview and gear popup body.
+	var lines := PackedStringArray()
+	lines.append("售价：%d 金币" % int(gear_def.get("price", 0)))
+	lines.append("")
+	lines.append("属性加成")
+	var stats: PackedStringArray = _GameData.gear_stat_lines(gear_def)
+	if stats.is_empty():
+		lines.append("没有属性加成。")
+	else:
+		for s in stats:
+			lines.append(str(s))
+	var specials = gear_def.get("specials", gear_def.get("special", null))
+	var special_lines := PackedStringArray()
+	if typeof(specials) == TYPE_ARRAY:
+		for s2 in specials:
+			if str(s2) != "":
+				special_lines.append(str(s2))
+	elif typeof(specials) == TYPE_STRING and str(specials) != "":
+		special_lines.append(str(specials))
+	if special_lines.size() > 0:
+		lines.append("")
+		lines.append("特殊属性")
+		for s3 in special_lines:
+			lines.append(str(s3))
+	var set_bonus := str(gear_def.get("set_bonus", gear_def.get("set", "")))
+	if set_bonus != "":
+		lines.append("")
+		lines.append("套装效果")
+		lines.append(set_bonus)
+	lines.append("")
+	lines.append("简介")
+	lines.append(_gear_desc_text(gear_def))
+	return "\n".join(lines)
+
+
+func _show_gear_popup(gear_id: String) -> void:
+	var gear_def: Dictionary = _GameData.gear_by_id(gear_id)
+	if gear_def.is_empty():
+		_gear_note = "没有这件装备。"
+		_refresh_gear()
+		return
+	if _gear_pop:
+		_gear_pop.queue_free()
+	_gear_pop_detail = true
+	_nav.clear()
+
+	var overlay := Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(overlay)
+	_gear_pop = overlay
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.62)
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_close_gear_pop(true)
+	)
+	overlay.add_child(dim)
+
+	var panel_w := 520.0
+	var panel_h := 560.0
+	var panel := Panel.new()
+	panel.position = Vector2((1280.0 - panel_w) * 0.5, (720.0 - panel_h) * 0.5)
+	panel.size = Vector2(panel_w, panel_h)
+	panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.96), Color("e6c36a")))
+	overlay.add_child(panel)
+
+	var content_w := panel_w - 64.0
+	_quality_icon_bg(panel, 32, 24, 64, 64, gear_id)
+	var icon := TextureRect.new()
+	icon.texture = load(_GameData.icon_path(gear_id))
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.position = Vector2(32, 24)
+	icon.size = Vector2(64, 64)
+	panel.add_child(icon)
+	_label(panel, str(gear_def.get("name", gear_id)), 112, 28, content_w - 80.0, 36, 28)
+
+	var body := _label(panel, _format_gear_info_text(gear_def), 32, 104, content_w, 340, 20)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	var who := _gear_who
+	var gid := gear_id
+	var wearing := _is_wearing_gear(who, gid)
+	var action_btn := Button.new()
+	action_btn.text = "卸下" if wearing else "穿戴"
+	action_btn.position = Vector2(48, 470)
+	action_btn.size = Vector2(200, 52)
+	var can_act := wearing or Game.item_count(gid) > 0
+	action_btn.disabled = not can_act
+	_Ui.apply_button(action_btn)
+	var action_act := func():
+		if _is_wearing_gear(who, gid):
+			_gear_note = Game.take_off_gear(who, str(gear_def.get("slot", "")))
+			_close_gear_pop(true)
+			return
+		if Game.item_count(gid) <= 0:
+			_gear_note = "背包里没有这件装备。"
+			_close_gear_pop(true)
+			return
+		_gear_note = Game.wear_gear(who, gid)
+		_close_gear_pop(true)
+	action_btn.pressed.connect(action_act)
+	panel.add_child(action_btn)
+	_add_close_x(panel, func(): _close_gear_pop(true))
+
+	if can_act:
+		_nav.add(action_btn, action_act)
+	_nav.set_cursor(0)
 
 
 # ---------- Skills ----------
@@ -961,10 +1091,6 @@ func _refresh_skills() -> void:
 				row.pressed.connect(act)
 				_nav.add(row, act)
 			list.add_child(row)
-		_btn(bg, "返回", 40, 600, 160, 48, func():
-			_skill_aim = ""
-			_refresh_skills()
-		)
 		var aim_path: String = _GameData.icon_path(str(book.id))
 		book_icon.texture = load(aim_path) if aim_path != "" else null
 		_set_quality_icon_bg(book_icon_bg, str(book.id))
@@ -994,7 +1120,6 @@ func _refresh_skills() -> void:
 			_nav.add(row2, act2, {"book": bid, "grade": bgrade, "desc": bdesc})
 		if not any:
 			_label(bg, "还没有技能书。", 52, 120, 400, 28, 22, Color("c4a882"))
-		_btn(bg, "关闭", 564, 600, 160, 48, _close_to_menu)
 		_nav.on_change = func(i: int):
 			var data = _nav.data_at(i)
 			if typeof(data) != TYPE_DICTIONARY or str(data.get("book", "")) == "":
@@ -1007,8 +1132,9 @@ func _refresh_skills() -> void:
 			detail.add_theme_color_override("font_color", Color("f6e7c1"))
 		if _nav.size() > 0:
 			_nav.on_change.call(0)
+	_add_close_x(bg)
 	_nav.set_cursor(0)
-	_note.text = _skill_note if _skill_note != "" else "上下选择，Z 确定，X 返回。"
+	_note.text = _skill_note if _skill_note != "" else "上下选择，Z 确定；右上角 × 或键盘 X 关闭。"
 
 
 func _learn_book_on(target_id: String) -> void:
@@ -1098,19 +1224,20 @@ func _refresh_shop() -> void:
 	_nav.on_change = func(i: int):
 		_shop_cursor = i
 		_show_shop_preview(_nav.data_at(i))
+	_add_close_x(bg)
 	var start := clampi(keep_cursor, 0, maxi(0, _nav.size() - 1))
 	_nav.set_cursor(start)
 	if _nav.size() == 0:
 		_show_shop_preview(null)
 
-	_label(bg, "上下选择，列表可滚动。Z 确定，X 返回。", left_x, 600, left_w - 16, 28, 18, Color("c4a882"))
-	var hint := "选择购买、出售或对话。Z 确定，X 离开。"
+	_label(bg, "上下选择，列表可滚动。Z 确定；右上角 × 或键盘 X 关闭。", left_x, 600, left_w - 16, 28, 18, Color("c4a882"))
+	var hint := "选择购买、出售或对话。Z 确定；× 离开。"
 	if _shop_kind == "church":
-		hint = "选择复活伙伴或对话。Z 确定，X 离开。" if _shop_page == "root" else "点选要复活的伙伴。Z 确定，X 返回。"
+		hint = "选择复活伙伴或对话。Z 确定；× 离开。" if _shop_page == "root" else "点选要复活的伙伴。Z 确定；× 返回柜台。"
 	elif _shop_page == "buy":
-		hint = "上下翻动列表，Z 购买，X 返回。"
+		hint = "上下翻动列表，Z 购买；× 返回柜台。"
 	elif _shop_page == "sell":
-		hint = "卖价是标价的一半。上下翻动，Z 出售，X 返回。"
+		hint = "卖价是标价的一半。上下翻动，Z 出售；× 返回柜台。"
 	_note.text = hint
 
 
@@ -1264,18 +1391,9 @@ func _shop_entries() -> Array:
 					_shop_note = "背包里没有能卖的东西。"
 					_refresh_shop()
 			})
-		out.append({
-			"label": "返回",
-			"preview": {"kind": "action", "title": "返回", "body": "回到商店柜台。"},
-			"act": func():
-				_shop_page = "root"
-				_shop_note = ""
-				_shop_cursor = 0
-				_refresh_shop()
-		})
 		return out
 	# buy
-	var stock: Array = _GameData.shop_stock(_shop_kind)
+	var stock: Array = _GameData.shop_stock(_shop_kind, Game.map_id)
 	for id in stock:
 		var def2: Dictionary = _GameData.item_by_id(str(id))
 		if def2.is_empty():
@@ -1289,15 +1407,6 @@ func _shop_entries() -> Array:
 				_shop_cursor = _nav.cursor
 				_refresh_shop()
 		})
-	out.append({
-		"label": "返回",
-		"preview": {"kind": "action", "title": "返回", "body": "回到商店柜台。"},
-		"act": func():
-			_shop_page = "root"
-			_shop_note = ""
-			_shop_cursor = 0
-			_refresh_shop()
-	})
 	return out
 
 
@@ -1345,15 +1454,7 @@ func _church_entries() -> Array:
 				_shop_note = "小队里没有死亡的伙伴。"
 				_refresh_shop()
 		})
-	out.append({
-		"label": "返回",
-		"preview": {"kind": "action", "title": "返回", "body": "回到教堂大厅。"},
-		"act": func():
-			_shop_page = "root"
-			_shop_note = ""
-			_shop_cursor = 0
-			_refresh_shop()
-	})
+
 	return out
 
 

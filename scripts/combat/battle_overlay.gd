@@ -192,10 +192,22 @@ func _make_cmd(text: String, cb: Callable) -> Button:
 	return btn
 
 
+func _foe() -> Dictionary:
+	var id := Game.battle_monster_id
+	if id.is_empty():
+		id = "minotaur"
+	return _GameData.monster_by_id(id)
+
+
+func _foe_name() -> String:
+	var foe: Dictionary = _foe()
+	return str(foe.get("name", Game.battle_monster_id))
+
+
 func _on_battle_started(wild: bool) -> void:
 	_wild = wild
-	var foe: Dictionary = _GameData.minotaur()
-	_enemy_max = int(foe.max_hp)
+	var foe: Dictionary = _foe()
+	_enemy_max = int(foe.get("max_hp", 1))
 	_enemy_hp_val = _enemy_max
 	_mode = Mode.COMMAND
 	_busy = false
@@ -218,7 +230,10 @@ func _on_battle_started(wild: bool) -> void:
 	_setup_art()
 	_show_command_or_acted()
 	_refresh()
-	_log_label.text = "草丛里跳出了牛头人！" if wild else "牛头人挡住了城门前的路！"
+	if wild:
+		_log_label.text = "遇上了%s！" % _foe_name()
+	else:
+		_log_label.text = "%s挡住了去路！" % _foe_name()
 
 
 func _release_focus_again() -> void:
@@ -394,12 +409,12 @@ func _setup_art() -> void:
 			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
 		_stage.add_child(spr)
 		_hero_sprites[id] = spr
-	_enemy_sprite.texture = load("res://assets/characters/minotaur.png")
+	_enemy_sprite.texture = load(_GameData.monster_art_path(Game.battle_monster_id))
 	if _enemy_sprite.texture:
 		var es := minf(1.0, 250.0 / float(_enemy_sprite.texture.get_height()))
 		_enemy_sprite.scale = Vector2(-es, es)
 		_enemy_sprite.offset = Vector2(0, -_enemy_sprite.texture.get_height() * 0.5)
-	_enemy_name.text = "Lv 1  牛头人"
+	_enemy_name.text = "Lv %d  %s" % [int(_foe().get("level", 1)), _foe_name()]
 	_paint_hero_art()
 
 
@@ -696,7 +711,7 @@ func _cycle_active(delta: int) -> void:
 func _on_attack() -> void:
 	if _busy or _has_acted(_active):
 		return
-	_run_player_strike(100, 100, "攻击了牛头人！")
+	_run_player_strike(100, 100, "攻击了%s！" % _foe_name())
 
 
 func _on_item() -> void:
@@ -841,7 +856,7 @@ func _on_flee() -> void:
 		return
 	_busy = true
 	_set_commands_enabled(false)
-	var foe: Dictionary = _GameData.minotaur()
+	var foe: Dictionary = _foe()
 	var actor: Dictionary = Game.member(_active)
 	var flee: Dictionary = _Logic.flee_chance(int(foe.rank), int(actor.level), int(foe.level), _GameData.flee_rule())
 	var name := str(actor.get("name", _active))
@@ -901,7 +916,7 @@ func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_an
 	_list_scroll.visible = false
 	_acted_label.visible = false
 	var sheet: Dictionary = Game.combat_sheet(_active)
-	var foe: Dictionary = _GameData.minotaur()
+	var foe: Dictionary = _foe()
 	_log_label.text = str(sheet.name) + lead
 	## Skill FX plays fully before damage settlement.
 	if skill_anim != "":
@@ -960,8 +975,8 @@ func _enemy_turn() -> void:
 	var target_id := str(living[0])
 	var sheet: Dictionary = Game.combat_sheet(target_id)
 	var pool: Dictionary = Game.member(target_id)
-	var foe: Dictionary = _GameData.minotaur()
-	_log_label.text = "牛头人发动了攻击！"
+	var foe: Dictionary = _foe()
+	_log_label.text = "%s发动了攻击！" % _foe_name()
 	await _pause(0.35)
 	var blow: Dictionary = _Logic.strike(
 		int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
@@ -1001,17 +1016,28 @@ func _enemy_turn() -> void:
 
 func _victory() -> void:
 	_mode = Mode.RESULT
-	var foe: Dictionary = _GameData.minotaur()
-	Game.gold += int(foe.gold)
-	Game.horns += 1
+	var foe: Dictionary = _foe()
+	var nm := _foe_name()
+	Game.gold += int(foe.get("gold", 0))
 	for id in Game.battle_line:
 		if Game.is_alive(str(id)):
-			Game.give_exp(str(id), int(foe.exp))
+			Game.give_exp(str(id), int(foe.get("exp", 0)))
+	var drop_note := ""
+	var drop_id := str(foe.get("drop_item", ""))
+	if drop_id != "" and (randi() % 100) < int(foe.get("drop_rate", 100)):
+		var n := int(foe.get("drop_count", 1))
+		Game.add_item(drop_id, n)
+		var idef: Dictionary = _GameData.item_by_id(drop_id)
+		drop_note = str(idef.get("name", drop_id))
 	if not _wild:
 		Game.clear_minotaur()
-	_log_label.text = "击败了牛头人！"
+	Game.notify_battle_won(str(foe.get("id", Game.battle_monster_id)))
+	_log_label.text = "击败了%s！" % nm
 	await _pause(0.8)
-	_log_label.text = "获得 %d 金币、%d 点经验和%s。" % [foe.gold, foe.exp, foe.horn]
+	if drop_note != "":
+		_log_label.text = "获得 %d 金币、%d 点经验和%s。" % [int(foe.get("gold", 0)), int(foe.get("exp", 0)), drop_note]
+	else:
+		_log_label.text = "获得 %d 金币、%d 点经验。" % [int(foe.get("gold", 0)), int(foe.get("exp", 0))]
 	await _pause(1.1)
 	_close_battle()
 
@@ -1021,7 +1047,8 @@ func _defeat() -> void:
 	var before := Game.gold
 	Game.gold = _Logic.gold_after_defeat(Game.gold)
 	var lost := before - Game.gold
-	_log_label.text = "你被牛头人击倒了。"
+	Game.notify_battle_lost(str(_foe().get("id", Game.battle_monster_id)))
+	_log_label.text = "你被%s击倒了。" % _foe_name()
 	await _pause(0.8)
 	_log_label.text = "金币失去一半（-%d）。你在南城门内醒来。" % lost
 	await _pause(1.0)

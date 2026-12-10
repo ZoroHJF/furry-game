@@ -1,0 +1,1 @@
+{"traits":[{"id":"growth_atk","def":1,"name":"攻击","mp":1.2,"hp":1,"crit":1.2,"tough":1,"atk":1.2},{"id":"growth_def","def":1.2,"name":"防御","mp":1,"hp":1.2,"crit":1,"tough":1.2,"atk":1},{"id":"growth_aid","def":1.1,"name":"辅助","mp":1.1,"hp":1.1,"crit":1.1,"tough":1.1,"atk":1.1}]}

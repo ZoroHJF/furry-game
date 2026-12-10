@@ -1,0 +1,165 @@
+extends SceneTree
+## Headless: story flags / quest log / fired_events survive capture → clear → apply.
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var g = root.get_node_or_null("Game")
+	if g == null:
+		print("RESULT: FAIL")
+		print("Game autoload missing")
+		quit(1)
+		return
+
+	var _Save = load("res://scripts/ui/save_system.gd")
+	var _Story = load("res://scripts/story/story_state.gd")
+	var _Quest = load("res://scripts/story/quest_runtime.gd")
+	if _Save == null or _Story == null or _Quest == null:
+		print("RESULT: FAIL")
+		print("failed to load story/save scripts")
+		quit(1)
+		return
+
+	var ok := true
+	var lines: PackedStringArray = []
+
+	g.reset_new_game()
+	lines.append("fresh flag met_demo_npc=%d" % g.get_flag("met_demo_npc"))
+	if g.get_flag("met_demo_npc") != 0:
+		ok = false
+		lines.append("FAIL default flag")
+
+	g.set_flag("met_demo_npc", 1)
+	if not g.start_quest("q_demo_welcome"):
+		ok = false
+		lines.append("FAIL start_quest")
+	if not g.track_quest("q_demo_welcome"):
+		ok = false
+		lines.append("FAIL track_quest")
+	if not g.complete_quest_obj("q_demo_welcome_obj1"):
+		ok = false
+		lines.append("FAIL complete_obj1")
+	g.mark_event_fired("ev_demo_offer_quest")
+
+	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+		ok = false
+		lines.append("FAIL status active")
+	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1"):
+		ok = false
+		lines.append("FAIL obj1 done")
+	if not g.has_fired_event("ev_demo_offer_quest"):
+		ok = false
+		lines.append("FAIL fired event set")
+	if g.tracked_quests.size() != 1:
+		ok = false
+		lines.append("FAIL tracked size")
+
+	## Condition parser smoke.
+	if not _Story.eval_condition("flag:met_demo_npc=1"):
+		ok = false
+		lines.append("FAIL cond flag")
+	if not _Story.eval_condition("quest:q_demo_welcome=active"):
+		ok = false
+		lines.append("FAIL cond quest")
+	g.inventory["potion"] = 4
+	if not _Story.eval_condition("has_item:potion>=4"):
+		ok = false
+		lines.append("FAIL cond item")
+
+	var snap: Dictionary = _Save.capture(null)
+	if typeof(snap.get("story_flags", null)) != TYPE_DICTIONARY:
+		ok = false
+		lines.append("FAIL capture story_flags")
+	if typeof(snap.get("quest_log", null)) != TYPE_DICTIONARY:
+		ok = false
+		lines.append("FAIL capture quest_log")
+	if typeof(snap.get("fired_events", null)) != TYPE_DICTIONARY:
+		ok = false
+		lines.append("FAIL capture fired_events")
+	if typeof(snap.get("tracked_quests", null)) != TYPE_ARRAY:
+		ok = false
+		lines.append("FAIL capture tracked")
+
+	## Clear runtime then restore story/quest slices (avoid goto_map in headless).
+	g.set_flag("met_demo_npc", 0)
+	_Quest.clear_all()
+	g.fired_events.clear()
+	if g.get_flag("met_demo_npc") != 0 or g.has_fired_event("ev_demo_offer_quest"):
+		ok = false
+		lines.append("FAIL clear before apply")
+	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_NONE:
+		ok = false
+		lines.append("FAIL quest cleared")
+
+	_Story.apply_snap(snap)
+	_Quest.apply_snap(snap)
+	lines.append("restored flag=%d fired=%s status=%s tracked=%d obj1=%s" % [
+		g.get_flag("met_demo_npc"),
+		str(g.has_fired_event("ev_demo_offer_quest")),
+		_Quest.quest_status("q_demo_welcome"),
+		g.tracked_quests.size(),
+		str(_Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1")),
+	])
+	if g.get_flag("met_demo_npc") != 1:
+		ok = false
+		lines.append("FAIL restore flag")
+	if not g.has_fired_event("ev_demo_offer_quest"):
+		ok = false
+		lines.append("FAIL restore fired")
+	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+		ok = false
+		lines.append("FAIL restore quest")
+	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1"):
+		ok = false
+		lines.append("FAIL restore obj1")
+	if g.tracked_quests.size() != 1 or str(g.tracked_quests[0]) != "q_demo_welcome":
+		ok = false
+		lines.append("FAIL restore tracked")
+
+	## Old snap without story keys must not crash.
+	_Story.apply_snap({"gold": 1})
+	_Quest.apply_snap({"gold": 1})
+	lines.append("legacy empty ok flag_default=%d quests=%d" % [
+		g.get_flag("met_demo_npc"),
+		g.quest_log.size(),
+	])
+
+	## Completing last objective completes quest and untracks.
+	g.reset_new_game()
+	g.start_quest("q_demo_welcome")
+	g.track_quest("q_demo_welcome")
+	g.complete_quest_obj("q_demo_welcome_obj1")
+	g.complete_quest_obj("q_demo_welcome_obj2")
+	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_COMPLETED:
+		ok = false
+		lines.append("FAIL auto complete quest")
+	if g.tracked_quests.size() != 0:
+		ok = false
+		lines.append("FAIL auto untrack")
+
+	## Abandon only when allowed + active.
+	g.reset_new_game()
+	g.start_quest("q_demo_welcome")
+	g.track_quest("q_demo_welcome")
+	if not g.abandon_quest("q_demo_welcome"):
+		ok = false
+		lines.append("FAIL abandon")
+	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ABANDONED:
+		ok = false
+		lines.append("FAIL abandoned status")
+	if g.tracked_quests.size() != 0:
+		ok = false
+		lines.append("FAIL abandon untrack")
+
+	## Cannot track completed / abandoned.
+	if g.track_quest("q_demo_welcome"):
+		ok = false
+		lines.append("FAIL track abandoned")
+
+	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
+	for line in lines:
+		print(line)
+	quit(0 if ok else 1)

@@ -10,6 +10,10 @@ const _EastData = preload("res://scripts/maps/east_data.gd")
 const _RoomData = preload("res://scripts/maps/room_data.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _Logic = preload("res://scripts/combat/combat_logic.gd")
+const _STORY_PATH := "res://scripts/story/story_state.gd"
+const _QUEST_PATH := "res://scripts/story/quest_runtime.gd"
+const _EVENT_PATH := "res://scripts/story/event_runtime.gd"
+const _DIALOG_PATH := "res://scripts/story/dialog_runtime.gd"
 
 var map_id: String = "town"
 var gold: int = 2000
@@ -22,7 +26,12 @@ var transitioning: bool = false
 var in_battle: bool = false
 var menu_open: bool = false
 var title_open: bool = true
-var minotaur_alive: bool = true
+var quest_ui_open: bool = false ## Full quest screen; blocks field like menu_open.
+var quest_offer_open: bool = false ## Accept-confirm popup; blocks field input.
+var pending_quest_offer_id: String = ""
+var pending_quest_offer_dialog: String = ""
+var minotaur_alive: bool = true ## Legacy save flag for east 50,59; prefer cleared_fixed.
+var cleared_fixed: Dictionary = {} ## "map:x,y" -> true
 var party: Dictionary = {}
 var deployed: Dictionary = {"zoro": true, "ray": false, "shadow": false}
 var learned: Dictionary = {}
@@ -31,9 +40,23 @@ var gear_bag: Dictionary = {} # gear_id -> count
 var gear_sets: Dictionary = {} # member_id -> slot -> gear_id
 var battle_line: Array = [] # member ids frozen at battle start
 var battle_deploy_snap: Dictionary = {}
+var battle_monster_id: String = ""
+var battle_fixed_map: String = ""
+var battle_fixed_cell: Vector2i = Vector2i(-1, -1)
+## Story / quest runtime (Excel-driven; see docs/TECH_SPEC.md §8).
+var story_flags: Dictionary = {} ## flag_id -> int
+var fired_events: Dictionary = {} ## event_id -> true (once only)
+var quest_log: Dictionary = {} ## quest_id -> {status, objs}
+var tracked_quests: Array = [] ## up to 2 active quest ids for guide bar
+var active_dialog_id: String = "" ## Story dialog node id while open; plain chats leave empty.
+var dialog_choice_cursor: int = 0 ## Index into visible story choices.
+var suppress_story_triggers: bool = false ## True while applying a save snap.
+var story_event_depth: int = 0
 
 signal map_reload_requested
 signal dialog_requested(text: String)
+signal dialog_choices_changed(choices: Array)
+signal dialog_node_changed(dialog_id: String)
 signal dialog_closed
 signal battle_started(wild: bool)
 signal battle_ended
@@ -43,11 +66,35 @@ signal menu_screen_closed
 signal party_changed
 signal title_opened
 signal title_closed
+signal quest_changed
+signal story_flags_changed
+signal quest_ui_opened
+signal quest_ui_closed
+signal quest_offer_requested(quest_id: String, quest_name: String)
+signal quest_offer_closed
+
+
+func _story_script():
+	return load(_STORY_PATH)
+
+
+func _quest_script():
+	return load(_QUEST_PATH)
+
+
+func _event_script():
+	return load(_EVENT_PATH)
+
+
+func _dialog_script():
+	return load(_DIALOG_PATH)
 
 
 func _ready() -> void:
 	gold = _GameData.start_gold()
 	_reset_party()
+	_story_script().clear_all()
+	_quest_script().clear_all()
 
 
 func _reset_party() -> void:
@@ -57,11 +104,10 @@ func _reset_party() -> void:
 		"shadow": _pack_member(_GameData.shadow()),
 	}
 	deployed = {"zoro": true, "ray": false, "shadow": false}
-	learned = {
-		"zoro": [{"id": "bite", "on": true}],
-		"ray": [],
-		"shadow": [],
-	}
+	learned = {"zoro": [], "ray": [], "shadow": []}
+	var start_learn: Dictionary = _GameData.starting_learned()
+	for oid in start_learn.keys():
+		learned[str(oid)] = start_learn[oid]
 	inventory = {"potion": 3}
 	gear_bag = {"sword": 1}
 	gear_sets = {
@@ -118,7 +164,15 @@ func world_to_cell(pos: Vector2) -> Vector2i:
 
 
 func input_blocked() -> bool:
-	return dialog_open or transitioning or in_battle or menu_open or title_open
+	return (
+		dialog_open
+		or transitioning
+		or in_battle
+		or menu_open
+		or title_open
+		or quest_ui_open
+		or quest_offer_open
+	)
 
 
 func leave_title() -> void:
@@ -131,6 +185,8 @@ func return_to_title() -> void:
 	if in_battle:
 		end_battle()
 	menu_open = false
+	quest_ui_open = false
+	_clear_quest_offer_state()
 	dialog_open = false
 	transitioning = false
 	reset_new_game()
@@ -143,8 +199,117 @@ func reset_new_game() -> void:
 	gold = _GameData.start_gold()
 	horns = 0
 	minotaur_alive = true
+	cleared_fixed.clear()
+	battle_monster_id = ""
+	battle_fixed_map = ""
+	battle_fixed_cell = Vector2i(-1, -1)
+	active_dialog_id = ""
+	dialog_choice_cursor = 0
+	story_event_depth = 0
+	suppress_story_triggers = false
+	_clear_quest_offer_state()
 	_reset_party()
+	_story_script().clear_all()
+	_quest_script().clear_all()
 	party_changed.emit()
+	quest_changed.emit()
+	story_flags_changed.emit()
+
+
+func get_flag(id: String) -> int:
+	return _story_script().get_flag(id)
+
+
+func set_flag(id: String, value: int) -> void:
+	_story_script().set_flag(id, value)
+
+
+func has_fired_event(event_id: String) -> bool:
+	return _story_script().has_fired_event(event_id)
+
+
+func mark_event_fired(event_id: String) -> void:
+	_story_script().mark_event_fired(event_id)
+
+
+func start_quest(quest_id: String) -> bool:
+	return _quest_script().start_quest(quest_id)
+
+
+func offer_quest(quest_id: String, followup_dialog: String = "") -> void:
+	## Show confirm UI; on yes → start_quest + optional dialog.
+	if quest_offer_open or quest_id == "":
+		return
+	if _quest_script().quest_status(quest_id) == "active":
+		return
+	if _quest_script().quest_status(quest_id) == "completed":
+		return
+	var def: Dictionary = _GameData.quest_by_id(quest_id)
+	if def.is_empty():
+		push_warning("offer_quest unknown id: %s" % quest_id)
+		return
+	var qname := _GameData.quest_text(str(def.get("name_key", "")))
+	if qname == "":
+		qname = quest_id
+	pending_quest_offer_id = quest_id
+	pending_quest_offer_dialog = followup_dialog
+	quest_offer_open = true
+	quest_offer_requested.emit(quest_id, qname)
+
+
+func confirm_quest_offer() -> void:
+	if not quest_offer_open:
+		return
+	var qid := pending_quest_offer_id
+	var dlg := pending_quest_offer_dialog
+	_clear_quest_offer_state()
+	if qid != "":
+		start_quest(qid)
+		if dlg != "":
+			begin_story_dialog(dlg)
+
+
+func cancel_quest_offer() -> void:
+	if not quest_offer_open:
+		return
+	_clear_quest_offer_state()
+
+
+func _clear_quest_offer_state() -> void:
+	pending_quest_offer_id = ""
+	pending_quest_offer_dialog = ""
+	quest_offer_open = false
+	quest_offer_closed.emit()
+
+
+func abandon_quest(quest_id: String) -> bool:
+	return _quest_script().abandon_quest(quest_id)
+
+
+func complete_quest_obj(obj_id: String) -> bool:
+	return _quest_script().complete_obj(obj_id)
+
+
+func track_quest(quest_id: String) -> bool:
+	return _quest_script().track_quest(quest_id)
+
+
+func untrack_quest(quest_id: String) -> void:
+	_quest_script().untrack_quest(quest_id)
+
+
+func open_quest_screen() -> void:
+	if quest_ui_open or title_open or in_battle or transitioning:
+		return
+	quest_ui_open = true
+	quest_ui_opened.emit()
+
+
+func close_quest_screen() -> void:
+	if not quest_ui_open:
+		return
+	quest_ui_open = false
+	quest_ui_closed.emit()
 
 
 func member(id: String) -> Dictionary:
@@ -166,11 +331,23 @@ func item_count(id: String) -> int:
 func add_item(id: String, delta: int) -> void:
 	if id == "horn":
 		horns = maxi(0, horns + delta)
+		if delta > 0:
+			_event_script().on_item_gained(id, delta)
+		if not tracked_quests.is_empty():
+			quest_changed.emit()
 		return
 	if _GameData.gear_by_id(id):
 		gear_bag[id] = maxi(0, int(gear_bag.get(id, 0)) + delta)
+		if delta > 0:
+			_event_script().on_item_gained(id, delta)
+		if not tracked_quests.is_empty():
+			quest_changed.emit()
 		return
 	inventory[id] = maxi(0, int(inventory.get(id, 0)) + delta)
+	if delta > 0:
+		_event_script().on_item_gained(id, delta)
+	if not tracked_quests.is_empty():
+		quest_changed.emit()
 
 
 func deployed_count() -> int:
@@ -442,8 +619,8 @@ func use_consumable(item_id: String, target_id: String) -> Dictionary:
 		return {"ok": false, "msg": "没有这个伙伴。"}
 	if int(pool.get("hp", 0)) <= 0:
 		return {"ok": false, "msg": "角色已死亡。"}
-	# Chocolate kills dogs.
-	if item_id == "qiaokeli" and str(pool.get("race", "")) == "犬":
+	var race_rule: Dictionary = _GameData.race_item_rule(item_id, str(pool.get("race", "")))
+	if not race_rule.is_empty() and str(race_rule.get("effect", "")) == "death":
 		add_item(item_id, -1)
 		pool.hp = 0
 		party[target_id] = pool
@@ -454,7 +631,8 @@ func use_consumable(item_id: String, target_id: String) -> Dictionary:
 					deployed[id] = true
 					break
 		party_changed.emit()
-		return {"ok": true, "msg": "糟糕，狗不能吃巧克力", "death": true}
+		var death_msg := str(race_rule.get("message", "没有效果。"))
+		return {"ok": true, "msg": death_msg, "death": true}
 	var sheet: Dictionary = combat_sheet(target_id)
 	var max_hp := int(sheet.max_hp)
 	var max_mp := int(sheet.max_mp)
@@ -596,18 +774,69 @@ func leave_room() -> void:
 
 
 func show_dialog(text: String) -> void:
+	## Plain one-shot field chat (no story dialog id).
+	active_dialog_id = ""
 	dialog_open = true
 	dialog_requested.emit(text)
+	dialog_choices_changed.emit([])
+
+
+func begin_story_dialog(dialog_id: String) -> void:
+	_dialog_script().start(dialog_id)
+
+
+func dialog_advance() -> void:
+	## Field Z while a dialog is open.
+	if not dialog_open:
+		return
+	if active_dialog_id == "":
+		close_dialog()
+		return
+	var choices: Array = _dialog_script().visible_choices()
+	if not choices.is_empty():
+		_dialog_script().select_choice(dialog_choice_cursor)
+		return
+	_dialog_script().advance()
+
+
+func select_dialog_choice(index: int) -> void:
+	if not dialog_open or active_dialog_id == "":
+		return
+	dialog_choice_cursor = index
+	_dialog_script().select_choice(index)
 
 
 func close_dialog() -> void:
 	if not dialog_open:
 		return
+	var ended_id := active_dialog_id
 	dialog_open = false
+	active_dialog_id = ""
+	dialog_choices_changed.emit([])
 	dialog_closed.emit()
+	if ended_id != "":
+		_event_script().on_dialog_end(ended_id)
+		## Optional node.end_event: run that event row by id (once-safe inside runtime).
+		var end_ev := str(_GameData.dialog_by_id(ended_id).get("end_event", ""))
+		if end_ev != "":
+			_event_script().run_event_by_id(end_ev, {"dialog": ended_id})
 
 
-func start_battle(wild: bool = false) -> void:
+func notify_battle_won(monster_id: String = "") -> void:
+	var mid := monster_id if monster_id != "" else battle_monster_id
+	_event_script().on_battle_won(mid)
+
+
+func notify_battle_lost(monster_id: String = "") -> void:
+	var mid := monster_id if monster_id != "" else battle_monster_id
+	_event_script().on_battle_lost(mid)
+
+
+func notify_interact(npc_id: String) -> void:
+	_event_script().on_interact(npc_id)
+
+
+func start_battle(wild: bool = false, monster_id: String = "", fixed_cell: Vector2i = Vector2i(-1, -1)) -> void:
 	if in_battle or transitioning:
 		return
 	battle_line.clear()
@@ -616,6 +845,15 @@ func start_battle(wild: bool = false) -> void:
 			battle_line.append(id)
 	if battle_line.is_empty():
 		return
+	if monster_id.is_empty():
+		monster_id = "minotaur"
+	battle_monster_id = monster_id
+	if fixed_cell.x >= 0 and fixed_cell.y >= 0:
+		battle_fixed_map = map_id
+		battle_fixed_cell = fixed_cell
+	else:
+		battle_fixed_map = ""
+		battle_fixed_cell = Vector2i(-1, -1)
 	battle_deploy_snap = deployed.duplicate(true)
 	_start_battle_async(wild)
 
@@ -662,9 +900,32 @@ func end_battle_with_transition(on_covered: Callable = Callable()) -> void:
 	transitioning = false
 
 
-func clear_minotaur() -> void:
-	minotaur_alive = false
+func fixed_key(map: String, cell: Vector2i) -> String:
+	return "%s:%d,%d" % [map, cell.x, cell.y]
+
+
+func is_fixed_cleared(map: String, cell: Vector2i) -> bool:
+	if bool(cleared_fixed.get(fixed_key(map, cell), false)):
+		return true
+	# Legacy single flag for the original east minotaur cell.
+	if map == "east" and cell == Vector2i(50, 59) and not minotaur_alive:
+		return true
+	return false
+
+
+func clear_fixed_encounter(map: String, cell: Vector2i) -> void:
+	cleared_fixed[fixed_key(map, cell)] = true
+	if map == "east" and cell == Vector2i(50, 59):
+		minotaur_alive = false
 	minotaur_cleared.emit()
+
+
+func clear_minotaur() -> void:
+	## Kept for older call sites; clears the current fixed battle cell when set.
+	if battle_fixed_map != "" and battle_fixed_cell.x >= 0:
+		clear_fixed_encounter(battle_fixed_map, battle_fixed_cell)
+	else:
+		clear_fixed_encounter("east", Vector2i(50, 59))
 
 
 func battle_living_ids() -> Array:

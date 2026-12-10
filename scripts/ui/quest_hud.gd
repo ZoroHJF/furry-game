@@ -1,0 +1,240 @@
+extends CanvasLayer
+## Field quest icon + pinned guide bar (right side). Click icon opens quest screen.
+## Also hosts quest-accept confirm popup.
+
+
+const _Ui = preload("res://scripts/ui/ui_style.gd")
+const _Quest = preload("res://scripts/story/quest_runtime.gd")
+const _Nav = preload("res://scripts/ui/ui_nav.gd")
+
+const VIEW_W := 1280.0
+const VIEW_H := 720.0
+const ICON := 56.0
+const MARGIN := 14.0
+const GUIDE_W := VIEW_W / 6.0 ## ~213
+const GUIDE_MAX_BOTTOM := VIEW_H * 2.0 / 3.0 ## must not enter lower 1/3
+const EMPTY_TEXT := "暂无目标任务，可前往任务界面设置"
+const BOOK_PATH := "res://assets/ui/quest-book.png"
+
+var _root: Control
+var _icon_btn: Button
+var _guide: Panel
+var _guide_label: Label
+var _offer_layer: Control
+var _offer_body: Label
+
+
+func _ready() -> void:
+	layer = 6
+	_root = Control.new()
+	_root.name = "QuestHudRoot"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	_build()
+	_build_offer()
+	Game.quest_changed.connect(_refresh_guide)
+	Game.quest_ui_opened.connect(_update_visibility)
+	Game.quest_ui_closed.connect(_update_visibility)
+	Game.battle_started.connect(func(_w): _update_visibility())
+	Game.battle_ended.connect(func(): _update_visibility())
+	Game.menu_screen_open.connect(func(_k): _update_visibility())
+	Game.menu_screen_closed.connect(func(): _update_visibility())
+	Game.dialog_requested.connect(func(_t): _update_visibility())
+	Game.dialog_closed.connect(func(): _update_visibility())
+	Game.title_opened.connect(func(): _update_visibility())
+	Game.title_closed.connect(func(): _update_visibility())
+	Game.quest_offer_requested.connect(_on_offer_requested)
+	Game.quest_offer_closed.connect(_on_offer_closed)
+	_refresh_guide()
+	_update_visibility()
+
+
+func _process(_delta: float) -> void:
+	_update_visibility()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not Game.quest_offer_open:
+		return
+	if _Nav.pressed_back(event):
+		Game.cancel_quest_offer()
+		get_viewport().set_input_as_handled()
+
+
+func _build() -> void:
+	var icon_x := VIEW_W - MARGIN - ICON
+	var icon_y := VIEW_H / 3.0 - ICON * 0.5
+
+	_icon_btn = Button.new()
+	_icon_btn.name = "QuestIcon"
+	_icon_btn.focus_mode = Control.FOCUS_NONE
+	_icon_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_icon_btn.position = Vector2(icon_x, icon_y)
+	_icon_btn.size = Vector2(ICON, ICON)
+	_icon_btn.custom_minimum_size = Vector2(ICON, ICON)
+	_icon_btn.clip_contents = true
+	_icon_btn.text = ""
+	_icon_btn.expand_icon = true
+	_icon_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var empty := StyleBoxEmpty.new()
+	_icon_btn.add_theme_stylebox_override("normal", empty)
+	_icon_btn.add_theme_stylebox_override("hover", empty)
+	_icon_btn.add_theme_stylebox_override("pressed", empty)
+	_icon_btn.add_theme_stylebox_override("focus", empty)
+	_icon_btn.add_theme_stylebox_override("disabled", empty)
+	_icon_btn.add_theme_constant_override("icon_max_width", int(ICON))
+	var book := _load_book_tex()
+	if book != null:
+		_icon_btn.icon = book
+	else:
+		_icon_btn.text = "书"
+		_icon_btn.add_theme_font_size_override("font_size", 28)
+		_icon_btn.add_theme_color_override("font_color", Color("e6c36a"))
+	_icon_btn.pressed.connect(func(): Game.open_quest_screen())
+	_root.add_child(_icon_btn)
+
+	_guide = Panel.new()
+	_guide.name = "QuestGuide"
+	_guide.position = Vector2(VIEW_W - MARGIN - GUIDE_W, icon_y + ICON + 8.0)
+	_guide.size = Vector2(GUIDE_W, 72.0)
+	_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guide.clip_contents = true
+	_guide.add_theme_stylebox_override(
+		"panel",
+		_Ui.panel_style(Color(0.12, 0.08, 0.05, 0.72), Color(0.78, 0.62, 0.38, 0.85))
+	)
+	_root.add_child(_guide)
+
+	_guide_label = Label.new()
+	_guide_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_guide_label.offset_left = 10
+	_guide_label.offset_top = 8
+	_guide_label.offset_right = -10
+	_guide_label.offset_bottom = -8
+	_guide_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_Ui.apply_label(_guide_label, 16, Color(0.95, 0.90, 0.78, 0.95))
+	_guide.add_child(_guide_label)
+
+
+func _build_offer() -> void:
+	_offer_layer = Control.new()
+	_offer_layer.name = "QuestOffer"
+	_offer_layer.visible = false
+	_offer_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_offer_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_offer_layer)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.55)
+	_offer_layer.add_child(dim)
+
+	var box := Panel.new()
+	box.position = Vector2(400, 240)
+	box.size = Vector2(480, 220)
+	## Match bag panel transparency (alpha 0.68).
+	box.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.68), Color("e6c36a")))
+	_offer_layer.add_child(box)
+
+	var title := Label.new()
+	title.text = "接取任务"
+	title.position = Vector2(24, 20)
+	_Ui.apply_label(title, 22, Color("e6c36a"))
+	box.add_child(title)
+
+	_offer_body = Label.new()
+	_offer_body.position = Vector2(24, 64)
+	_offer_body.size = Vector2(432, 80)
+	_offer_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_Ui.apply_label(_offer_body, 18, Color(0.92, 0.86, 0.72))
+	box.add_child(_offer_body)
+
+	var no := Button.new()
+	no.text = "取消"
+	no.position = Vector2(24, 156)
+	no.size = Vector2(180, 44)
+	no.focus_mode = Control.FOCUS_NONE
+	_Ui.apply_button(no)
+	no.pressed.connect(func(): Game.cancel_quest_offer())
+	box.add_child(no)
+
+	var yes := Button.new()
+	yes.text = "确认接取"
+	yes.position = Vector2(260, 156)
+	yes.size = Vector2(180, 44)
+	yes.focus_mode = Control.FOCUS_NONE
+	_Ui.apply_button(yes)
+	yes.pressed.connect(func(): Game.confirm_quest_offer())
+	box.add_child(yes)
+
+
+func _on_offer_requested(_quest_id: String, quest_name: String) -> void:
+	_offer_body.text = "是否接取任务【%s】" % quest_name
+	_offer_layer.visible = true
+	## Force HUD visible while confirm is up.
+	visible = true
+	_root.visible = true
+
+
+func _on_offer_closed() -> void:
+	_offer_layer.visible = false
+	_update_visibility()
+
+
+func _refresh_guide() -> void:
+	if _guide_label == null:
+		return
+	var lines: PackedStringArray = _Quest.tracker_lines()
+	if lines.is_empty():
+		_guide_label.text = EMPTY_TEXT
+	else:
+		_guide_label.text = "\n\n".join(lines)
+	await get_tree().process_frame
+	if _guide == null or _guide_label == null:
+		return
+	var line_h := float(_guide_label.get_line_height())
+	var lines_n := maxi(1, _guide_label.get_line_count())
+	var text_h := maxf(48.0, lines_n * (line_h + 4.0) + 20.0)
+	var top := _guide.position.y
+	var max_h := maxf(40.0, GUIDE_MAX_BOTTOM - top)
+	_guide.size = Vector2(GUIDE_W, minf(text_h, max_h))
+
+
+func _load_book_tex() -> Texture2D:
+	var abs_path := ProjectSettings.globalize_path(BOOK_PATH)
+	if FileAccess.file_exists(BOOK_PATH) or FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	if ResourceLoader.exists(BOOK_PATH):
+		var loaded = load(BOOK_PATH)
+		if loaded is Texture2D:
+			return loaded
+	push_warning("QuestHud: missing or unreadable %s" % BOOK_PATH)
+	return null
+
+
+func _update_visibility() -> void:
+	if Game.quest_offer_open:
+		visible = true
+		_root.visible = true
+		_offer_layer.visible = true
+		## Keep icon/guide under the dim if wanted; hide guide chrome during offer.
+		_icon_btn.visible = false
+		_guide.visible = false
+		return
+	var show := (
+		not Game.in_battle
+		and not Game.menu_open
+		and not Game.dialog_open
+		and not Game.transitioning
+		and not Game.title_open
+		and not Game.quest_ui_open
+	)
+	visible = show
+	_root.visible = show
+	_icon_btn.visible = show
+	_guide.visible = show
+	_offer_layer.visible = false

@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3 uid="uid://main001"]
+[gd_scene load_steps=13 format=3 uid="uid://main001"]
 
 [ext_resource type="Script" path="res://scripts/maps/field_world.gd" id="1_field"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player.tscn" id="2_player"]
@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://scripts/ui/field_party_hud.gd" id="8_party_hud"]
 [ext_resource type="Script" path="res://scripts/ui/battle_transition.gd" id="9_battle_fx"]
 [ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="10_title"]
+[ext_resource type="Script" path="res://scripts/ui/quest_hud.gd" id="11_quest_hud"]
+[ext_resource type="Script" path="res://scripts/ui/quest_screen.gd" id="12_quest_screen"]
 
 [node name="Main" type="Node"]
 
@@ -34,6 +36,10 @@ y_sort_enabled = true
 layer = 5
 script = ExtResource("8_party_hud")
 
+[node name="QuestHud" type="CanvasLayer" parent="."]
+layer = 6
+script = ExtResource("11_quest_hud")
+
 [node name="BattleTransition" type="CanvasLayer" parent="."]
 layer = 40
 script = ExtResource("9_battle_fx")
@@ -45,9 +51,9 @@ script = ExtResource("10_title")
 [node name="UI" type="CanvasLayer" parent="."]
 
 [node name="DebugLabel" type="Label" parent="UI"]
-offset_left = 780.0
+offset_left = 420.0
 offset_top = 12.0
-offset_right = 1268.0
+offset_right = 900.0
 offset_bottom = 44.0
 theme_override_colors/font_color = Color(0.94, 0.84, 0.55, 1)
 theme_override_colors/font_shadow_color = Color(0.1, 0.08, 0.05, 0.8)
@@ -55,7 +61,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 18
 text = "主城  35, 18"
-horizontal_alignment = 2
+horizontal_alignment = 1
 
 [node name="Hint" type="Label" parent="UI"]
 offset_left = 12.0
@@ -116,3 +122,7 @@ script = ExtResource("6_menu")
 [node name="MenuScreens" type="CanvasLayer" parent="."]
 layer = 31
 script = ExtResource("7_screens")
+
+[node name="QuestScreen" type="CanvasLayer" parent="."]
+layer = 32
+script = ExtResource("12_quest_screen")

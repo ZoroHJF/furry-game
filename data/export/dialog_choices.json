@@ -1,0 +1,1 @@
+{"choices":[{"id":"dlg_demo_cat_01_c1","condition":"","dialog_id":"dlg_demo_cat_01","text_key":"dlg_demo_cat_01.c1","jump":"dlg_demo_cat_02a","order":1,"after_event":""},{"id":"dlg_demo_cat_01_c2","condition":"","dialog_id":"dlg_demo_cat_01","text_key":"dlg_demo_cat_01.c2","jump":"dlg_demo_cat_02b","order":2,"after_event":""}]}

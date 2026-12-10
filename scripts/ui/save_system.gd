@@ -3,6 +3,16 @@ extends RefCounted
 ## Save book: one auto slot + three manual slots. Matches legacy workstation-save-v1 shape.
 
 const SAVE_PATH := "user://workstation-save-v1.json"
+const _STORY_PATH := "res://scripts/story/story_state.gd"
+const _QUEST_PATH := "res://scripts/story/quest_runtime.gd"
+
+
+static func _story():
+	return load(_STORY_PATH)
+
+
+static func _quest():
+	return load(_QUEST_PATH)
 
 
 static func empty_book() -> Dictionary:
@@ -116,6 +126,8 @@ static func capture(field) -> Dictionary:
 	if field and field.get("player"):
 		cell = field.player.cell
 		facing = field.player.facing
+	var story: Dictionary = _story().capture()
+	var quests: Dictionary = _quest().capture()
 	return {
 		"at": Time.get_unix_time_from_system() * 1000.0,
 		"room_id": Game.map_id,
@@ -127,6 +139,11 @@ static func capture(field) -> Dictionary:
 		"gold": Game.gold,
 		"horns": Game.horns,
 		"minotaur_alive": Game.minotaur_alive,
+		"cleared_fixed": Game.cleared_fixed.duplicate(true),
+		"story_flags": story.get("story_flags", {}),
+		"fired_events": story.get("fired_events", {}),
+		"quest_log": quests.get("quest_log", {}),
+		"tracked_quests": quests.get("tracked_quests", []),
 		"level": zoro.get("level", 1),
 		"exp": zoro.get("exp", 0),
 		"hp": zoro.get("hp", 50),
@@ -171,9 +188,16 @@ static func snap_at(book: Dictionary, index: int, loading: bool):
 
 
 static func apply_snap(snap: Dictionary) -> void:
+	Game.suppress_story_triggers = true
 	Game.gold = int(snap.get("gold", Game.gold))
 	Game.horns = int(snap.get("horns", 0))
 	Game.minotaur_alive = bool(snap.get("minotaur_alive", true))
+	if typeof(snap.get("cleared_fixed", null)) == TYPE_DICTIONARY:
+		Game.cleared_fixed = snap.cleared_fixed.duplicate(true)
+	else:
+		Game.cleared_fixed.clear()
+		if not Game.minotaur_alive:
+			Game.cleared_fixed[Game.fixed_key("east", Vector2i(50, 59))] = true
 	if typeof(snap.get("party", null)) == TYPE_DICTIONARY:
 		Game.party = snap.party.duplicate(true)
 	else:
@@ -195,6 +219,10 @@ static func apply_snap(snap: Dictionary) -> void:
 		Game.gear_bag = snap.gear_bag.duplicate(true)
 	if typeof(snap.get("gear", null)) == TYPE_DICTIONARY:
 		Game.gear_sets = snap.gear.duplicate(true)
+	_story().apply_snap(snap)
+	_quest().apply_snap(snap)
+	Game.quest_changed.emit()
+	Game.story_flags_changed.emit()
 	var rx = snap.get("return_x", null)
 	var ry = snap.get("return_y", null)
 	if typeof(rx) == TYPE_FLOAT or typeof(rx) == TYPE_INT:
@@ -204,3 +232,5 @@ static func apply_snap(snap: Dictionary) -> void:
 	var spawn := Vector2i(int(snap.get("x", 35)), int(snap.get("y", 18)))
 	var facing := str(snap.get("dir", "down"))
 	Game.goto_map(map_id, spawn, facing)
+	## Clear after starting goto; enter_map hooks must check suppress or wait until false.
+	Game.suppress_story_triggers = false

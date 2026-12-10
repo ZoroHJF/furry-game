@@ -95,15 +95,21 @@ static func build() -> Dictionary:
 		props.append({"x": d[0], "y": d[1], "tex": d[2]})
 
 	var battles: Dictionary = {}
-	var mino := Vector2i(50, 59)
-	if Game.minotaur_alive:
-		solid[mino] = true
-		ground[mino] = TileIds.COBBLE
-		battles[mino] = {"id": "minotaur", "wild": false}
+	var _GameData = preload("res://scripts/data/game_data.gd")
+	for spawn in _GameData.fixed_spawns_on_map("east"):
+		var cell := Vector2i(int(spawn.get("x", 0)), int(spawn.get("y", 0)))
+		if Game.is_fixed_cleared("east", cell):
+			continue
+		var mid := str(spawn.get("monster_id", ""))
+		if mid.is_empty():
+			continue
+		solid[cell] = true
+		ground[cell] = TileIds.COBBLE
+		battles[cell] = {"id": mid, "wild": false}
 		npcs.append({
-			"x": 50,
-			"y": 59,
-			"tex": "res://assets/characters/minotaur.png",
+			"x": cell.x,
+			"y": cell.y,
+			"tex": _GameData.monster_art_path(mid),
 			"line": "",
 			"scale_h": 96.0,
 		})
