@@ -775,8 +775,9 @@ func _refresh_gear() -> void:
 
 	var face_band := 118.0
 	var doll_h := left_h - face_band
+	## Front full-body: same *-bust.png as party figure (not face-crop atlas).
 	var bust := TextureRect.new()
-	bust.texture = _ActorVisual.bust_atlas_for(_gear_who)
+	bust.texture = _ActorVisual.bust_texture_for(_gear_who)
 	bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
