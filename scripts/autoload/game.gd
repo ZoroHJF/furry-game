@@ -918,6 +918,10 @@ func _build_battle_enemies(wild: bool, trigger_id: String) -> void:
 			mid = "minotaur"
 		uid += 1
 		var max_hp := int(mon.get("max_hp", 1))
+		var skill_ids: Array = _GameData.parse_monster_skill_ids(mon.get("skills", []))
+		var skill_cd: Dictionary = {}
+		for sid in skill_ids:
+			skill_cd[str(sid)] = 0
 		battle_enemies.append({
 			"uid": "e%d" % uid,
 			"id": mid,
@@ -939,6 +943,10 @@ func _build_battle_enemies(wild: bool, trigger_id: String) -> void:
 			"drop_rate": int(mon.get("drop_rate", 0)),
 			"drop_count": int(mon.get("drop_count", 1)),
 			"rank": int(mon.get("rank", 1)),
+			"acts": maxi(1, int(mon.get("acts", 1))),
+			"skills": skill_ids,
+			"cd_divisor": int(mon.get("cd_divisor", 0)),
+			"skill_cd": skill_cd,
 		})
 	if battle_enemies.size() > 0:
 		battle_monster_id = str(battle_enemies[0].get("id", trigger_id))
@@ -966,6 +974,48 @@ func set_battle_enemy_hp(uid: String, hp: int) -> void:
 			e.hp = maxi(0, hp)
 			battle_enemies[i] = e
 			return
+
+
+func update_battle_enemy(uid: String, patch: Dictionary) -> void:
+	for i in battle_enemies.size():
+		var e: Dictionary = battle_enemies[i]
+		if str(e.get("uid", "")) != uid:
+			continue
+		for k in patch.keys():
+			e[k] = patch[k]
+		battle_enemies[i] = e
+		return
+
+
+## Tick skill cooldowns at the start of this foe's turn package.
+func tick_enemy_skill_cooldowns(uid: String) -> void:
+	var e: Dictionary = battle_enemy_by_uid(uid)
+	if e.is_empty():
+		return
+	var cds: Dictionary = e.get("skill_cd", {})
+	if typeof(cds) != TYPE_DICTIONARY:
+		cds = {}
+	var next_cd: Dictionary = {}
+	for sid in cds.keys():
+		next_cd[str(sid)] = maxi(0, int(cds[sid]) - 1)
+	e.skill_cd = next_cd
+	update_battle_enemy(uid, {"skill_cd": next_cd})
+
+
+func enemy_ready_skills(uid: String) -> Array:
+	var e: Dictionary = battle_enemy_by_uid(uid)
+	if e.is_empty():
+		return []
+	var cds: Dictionary = e.get("skill_cd", {})
+	var out: Array = []
+	for sid in e.get("skills", []):
+		var id := str(sid)
+		if _GameData.skill_by_id(id).is_empty():
+			continue
+		if int(cds.get(id, 0)) > 0:
+			continue
+		out.append(id)
+	return out
 
 
 func _start_battle_async(wild: bool) -> void:

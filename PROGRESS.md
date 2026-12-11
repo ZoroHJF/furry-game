@@ -8,6 +8,7 @@
 
 ## 已完成
 
+- 2026-12-11 怪物技能字段：怪物表新增「行动次数 / 技能 / 冷却除数」；现有怪行动次数=1；导出 `acts`/`skills`/`cd_divisor`；敌方回合按行动次数多次出手，就绪技能可放（不扣 MP），冷却=`ceil(MP/除数)` 且按怪回合倒数。无头 `probe_monster_skills` PASS。填法见 `docs/DATA_EXPORT.md`。
 - 2026-12-11 商店购买：消耗品先数量弹窗（◀数量▶，默认 1，上限=金币可买件数）再二次确认；装备/技能书跳过数量、直接确认买 1。`Game.buy_item(id, count)`。教堂新增「休息」：100 金币回复出战存活成员全部 HP/MP。无头 `probe_shop` / `probe_shop_buy_ui` / `probe_close_x` / `probe_menus` PASS。预览稿 `docs/mockups/shop-qty-popup-preview.html`。
 - 2026-12-11 战斗站位落地：`battle_formation.gd`（特性→槽位 + 溢出递补）；舞台左转 30° 阵列（小队左下 / 怪右上）；角色卡 4→2→3→1 左递补；怪血条 1→2→3→4 上递补与同名 a/b/c/d；野外 1～4 只（地图遇怪池，可混种，抽选细则待验收）；多怪瞄准与逐只敌方回合。探针 `probe_formation` PASS。预览稿保留于 `docs/mockups/`。
 - 2026-12-11 地图区域 `zones`：`east_data` 用 `高草` 矩形 + 空占位 `水面`/`山洞`；`MapZones` 展开；`field_world` 按标签遇怪，高草表现仍用「高草」格。兼容旧 `tall{}`。探针 `probe_map_zones` / `probe_battle_ext` / `probe_spawns`。

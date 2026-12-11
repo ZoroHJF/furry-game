@@ -78,6 +78,9 @@ $ZH = @{
   Unlock = (Z 0x89E3,0x9501,0x6761,0x4EF6)
   EncRate = (Z 0x9047,0x602A,0x7387)
   EncMon = (Z 0x9047,0x602A,0x7387) # same chars; monster sheet column
+  MonActs = (Z 0x884C,0x52A8,0x6B21,0x6570) # 行动次数
+  MonSkills = (Z 0x6280,0x80FD) # 技能
+  MonCdDiv = (Z 0x51B7,0x5374,0x9664,0x6570) # 冷却除数
   MapSrc = (Z 0x5730,0x56FE,0x6570,0x636E,0x6E90)
   Tip = (Z 0x63D0,0x793A)
   RaceId = ((Z 0x79CD,0x65CF) + 'id')
@@ -268,6 +271,14 @@ $monsters = @()
 foreach ($row in $monData.rows) {
   if (-not (Is-Connected $row)) { continue }
   $id = RGet $row 'id'; if ($id -eq '') { continue }
+  $skillsRaw = RGet $row $ZH.MonSkills
+  $skillIds = @()
+  if ($skillsRaw -ne '') {
+    foreach ($part in ($skillsRaw -split '[;；]')) {
+      $sid = $part.Trim()
+      if ($sid -ne '') { $skillIds += $sid }
+    }
+  }
   $monsters += ,@{
     id=$id; name=(RGet $row $ZH.Name); rank=(To-Int (RGet $row $ZH.MonRank) 1); spawn_text=(RGet $row $ZH.Pos)
     encounter_rate=(To-Float (RGet $row $ZH.EncRate) 1.0)
@@ -275,6 +286,9 @@ foreach ($row in $monData.rows) {
     gold=(To-Int (RGet $row $ZH.Gold) 0); exp=(To-Int (RGet $row $ZH.Exp) 0)
     drop_item=(RGet $row $ZH.DropItem); drop_count=(To-Int (RGet $row $ZH.DropCount) 1); drop_rate=(To-Int (RGet $row $ZH.DropRate) 100)
     element=(RGet $row $ZH.Elem); level=1; crit=0; tough=0; hit=0; dodge=0
+    acts=(To-Int (RGet $row $ZH.MonActs) 1)
+    skills=$skillIds
+    cd_divisor=(To-Int (RGet $row $ZH.MonCdDiv) 0)
   }
 }
 $byId = @{}; $uniq = @(); foreach ($m in $monsters) { if ($byId.ContainsKey($m.id)) { continue }; $byId[$m.id] = $true; $uniq += ,$m }; $monsters = $uniq

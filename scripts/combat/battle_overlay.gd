@@ -1208,40 +1208,20 @@ func _enemy_turn() -> void:
 		if live.is_empty() or int(live.get("hp", 0)) <= 0:
 			continue
 		foe = live
-		var allies: Array = Game.battle_living_ids()
-		if allies.is_empty():
-			await _defeat()
-			return
-		var target_id := str(allies[randi() % allies.size()])
-		var sheet: Dictionary = Game.combat_sheet(target_id)
-		var pool: Dictionary = Game.member(target_id)
+		var uid := str(foe.get("uid", ""))
 		var dname := str(labels[i]) if i < labels.size() else str(foe.get("name", "?"))
-		_log_label.text = "%s发动了攻击！" % dname
-		await _pause(0.35)
-		var blow: Dictionary = _Logic.strike(
-			int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
-			str(foe.get("element", "")), str(sheet.element),
-			int(foe.get("hit", 0)), int(sheet.dodge),
-			_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule()
-		)
-		var hit_at := _ally_impact(target_id)
-		var ally_spr: Sprite2D = null
-		if _hero_sprites.has(target_id):
-			ally_spr = _hero_sprites[target_id]
-		if blow.hit:
-			pool.hp = _Logic.apply_damage(int(pool.hp), int(blow.amount))
-			Game.party[target_id] = pool
-			await _fx.hit_react(ally_spr)
-			await _show_hit(int(blow.amount), blow.crit, hit_at)
-			_log_label.text = _damage_line(int(blow.amount), blow.crit)
-			if int(pool.hp) <= 0:
-				Game.mark_battle_ko(target_id)
-				_log_label.text = "%s倒下了。" % str(pool.get("name", target_id))
-				_rebuild_cards()
-		else:
-			_log_label.text = "没有命中。"
-		_refresh()
-		await _pause(0.45)
+		Game.tick_enemy_skill_cooldowns(uid)
+		var acts := maxi(1, int(foe.get("acts", 1)))
+		for _a in acts:
+			live = Game.battle_enemy_by_uid(uid)
+			if live.is_empty() or int(live.get("hp", 0)) <= 0:
+				break
+			if Game.battle_living_ids().is_empty():
+				await _defeat()
+				return
+			await _enemy_one_action(live, dname)
+			_refresh()
+			await _pause(0.35)
 	if Game.battle_living_ids().is_empty():
 		await _defeat()
 		return
@@ -1252,6 +1232,125 @@ func _enemy_turn() -> void:
 	_show_command_or_acted()
 	_refresh()
 	_log_label.text = "请选择行动。"
+
+
+## One enemy action: ready skill (no MP cost) or basic attack. Applies skill CD on use.
+func _enemy_one_action(foe: Dictionary, dname: String) -> void:
+	var uid := str(foe.get("uid", ""))
+	var ready: Array = Game.enemy_ready_skills(uid)
+	var skill_id := ""
+	if not ready.is_empty():
+		skill_id = str(ready[randi() % ready.size()])
+	if skill_id != "":
+		await _enemy_use_skill(foe, dname, skill_id)
+	else:
+		await _enemy_basic_attack(foe, dname)
+
+
+func _enemy_basic_attack(foe: Dictionary, dname: String) -> void:
+	var allies: Array = Game.battle_living_ids()
+	if allies.is_empty():
+		return
+	var target_id := str(allies[randi() % allies.size()])
+	var sheet: Dictionary = Game.combat_sheet(target_id)
+	var pool: Dictionary = Game.member(target_id)
+	_log_label.text = "%s发动了攻击！" % dname
+	await _pause(0.25)
+	var caster: Sprite2D = _enemy_sprite(str(foe.get("uid", "")))
+	await _fx.attack_lunge(caster)
+	var blow: Dictionary = _Logic.strike(
+		int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
+		str(foe.get("element", "")), str(sheet.element),
+		int(foe.get("hit", 0)), int(sheet.dodge),
+		_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule()
+	)
+	await _apply_enemy_blow_to_ally(target_id, pool, blow)
+
+
+func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String) -> void:
+	var sk: Dictionary = _GameData.skill_by_id(skill_id)
+	if sk.is_empty():
+		await _enemy_basic_attack(foe, dname)
+		return
+	var uid := str(foe.get("uid", ""))
+	var cd_turns := _GameData.monster_skill_cooldown_turns(int(sk.get("mp", 0)), int(foe.get("cd_divisor", 0)))
+	## Start CD immediately so multi-act same turn cannot reuse this skill.
+	var cds: Dictionary = foe.get("skill_cd", {}).duplicate(true)
+	cds[skill_id] = cd_turns
+	Game.update_battle_enemy(uid, {"skill_cd": cds})
+
+	var target_mode := str(sk.get("target", "enemy"))
+	var kind := str(sk.get("kind", ""))
+	var anim := str(sk.get("anim", ""))
+	var caster: Sprite2D = _enemy_sprite(uid)
+
+	# Heal / self: restore own HP (no MP spend).
+	if target_mode == "self" or kind.find("治疗") >= 0 or kind.find("heal") >= 0:
+		_log_label.text = "%s使出了%s！" % [dname, str(sk.get("name", skill_id))]
+		await _pause(0.2)
+		var impact := _enemy_impact(uid)
+		await _fx.play_skill_fx(anim if anim != "" else "bandage", {
+			"caster": caster,
+			"target_pos": impact,
+			"target_sprite": caster,
+		})
+		var max_hp := int(foe.get("max_hp", 1))
+		var before := int(foe.get("hp", 0))
+		var heal_amt := int(floor(float(max_hp) * 0.25))
+		var new_hp := mini(max_hp, before + heal_amt)
+		Game.set_battle_enemy_hp(uid, new_hp)
+		_log_label.text = "%s回复了 %d 点生命。" % [dname, new_hp - before]
+		return
+
+	# Offensive / status aimed at party: pick a living ally.
+	var allies: Array = Game.battle_living_ids()
+	if allies.is_empty():
+		return
+	var target_id := str(allies[randi() % allies.size()])
+	var sheet: Dictionary = Game.combat_sheet(target_id)
+	var pool: Dictionary = Game.member(target_id)
+	_log_label.text = "%s使出了%s！" % [dname, str(sk.get("name", skill_id))]
+	await _pause(0.2)
+	var hit_at := _ally_impact(target_id)
+	var ally_spr: Sprite2D = _hero_sprites[target_id] if _hero_sprites.has(target_id) else null
+	if anim != "":
+		await _fx.play_skill_fx(anim, {
+			"caster": caster,
+			"target_pos": hit_at,
+			"target_sprite": ally_spr,
+		})
+	else:
+		await _fx.attack_lunge(caster)
+	var atk_percent := int(sk.get("atk_percent", 100))
+	if atk_percent <= 0:
+		atk_percent = 100
+	var blow: Dictionary = _Logic.strike(
+		int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
+		str(foe.get("element", "")), str(sheet.element),
+		int(foe.get("hit", 0)), int(sheet.dodge),
+		_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule(),
+		atk_percent, int(sk.get("hit", 100))
+	)
+	await _apply_enemy_blow_to_ally(target_id, pool, blow)
+
+
+func _apply_enemy_blow_to_ally(target_id: String, pool: Dictionary, blow: Dictionary) -> void:
+	var hit_at := _ally_impact(target_id)
+	var ally_spr: Sprite2D = null
+	if _hero_sprites.has(target_id):
+		ally_spr = _hero_sprites[target_id]
+	if blow.hit:
+		pool.hp = _Logic.apply_damage(int(pool.hp), int(blow.amount))
+		Game.party[target_id] = pool
+		await _fx.hit_react(ally_spr)
+		await _show_hit(int(blow.amount), blow.crit, hit_at)
+		_log_label.text = _damage_line(int(blow.amount), blow.crit)
+		if int(pool.hp) <= 0:
+			Game.mark_battle_ko(target_id)
+			_log_label.text = "%s倒下了。" % str(pool.get("name", target_id))
+			_rebuild_cards()
+	else:
+		_log_label.text = "没有命中。"
 
 
 func _victory() -> void:

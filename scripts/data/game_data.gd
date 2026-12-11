@@ -196,6 +196,35 @@ static func monster_by_id(id: String) -> Dictionary:
 	return row.duplicate(true)
 
 
+## Split monster「技能」cell: ids separated by ; or ；.
+static func parse_monster_skill_ids(raw) -> Array:
+	var out: Array = []
+	if typeof(raw) == TYPE_ARRAY:
+		for s in raw:
+			var sid := str(s).strip_edges()
+			if sid != "":
+				out.append(sid)
+		return out
+	var text := str(raw).strip_edges()
+	if text.is_empty():
+		return out
+	for part in text.replace("；", ";").split(";", false):
+		var sid2 := str(part).strip_edges()
+		if sid2 != "":
+			out.append(sid2)
+	return out
+
+
+## Cooldown turns = ceil(skill_mp / cd_divisor). divisor<=0 → 0 (no cooldown).
+static func monster_skill_cooldown_turns(skill_mp: int, cd_divisor: int) -> int:
+	if cd_divisor <= 0:
+		return 0
+	var mp := maxi(0, skill_mp)
+	if mp <= 0:
+		return 0
+	return int(ceil(float(mp) / float(cd_divisor)))
+
+
 static func all_monsters() -> Array:
 	_ensure()
 	var out: Array = []
