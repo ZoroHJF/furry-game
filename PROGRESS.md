@@ -8,7 +8,8 @@
 
 ## 已完成
 
-- 2026-12-11 战斗状态阶段 C0：`battle_status.gd` 结算 `skill_effects` 的 `statpct`/`skip`/`heal`；打击读修正攻击防御；禁行动跳过；开战/结束清空；纯变化技可只命中上状态；AI 已有同减益 −40。探针 `probe_battle_status` / `probe_monster_ai` PASS。Boss AI 仍待后续。
+- 2026-12-11 Boss AI（中量）：`ai=boss` 按 HP>50% / ≤50% 切换偏好（阶段1偏纯控制，阶段2偏高伤）；强技能轮换；少用普攻；极残血才自奶。Excel 牛头人已设 `boss`+6 技能并重导出。探针 `probe_monster_ai` PASS。完整 FSM/蓄力仍暂缓。
+- 2026-12-11 战斗状态阶段 C0：`battle_status.gd` 结算 `skill_effects` 的 `statpct`/`skip`/`heal`；打击读修正攻击防御；禁行动跳过；开战/结束清空；纯变化技可只命中上状态；AI 已有同减益 −40。探针 `probe_battle_status` / `probe_monster_ai` PASS。
 - 2026-12-11 怪物 AI 阶段 B：`battle_ai_context.gd` 集火 + 治疗预订；四性格权重拉开；support 可奶残血友方怪且不重复预订。示范 AI：support/tactical/defensive/aggressive。探针 `probe_monster_ai` PASS。
 - 2026-12-11 怪物 AI 阶段 A：`monster_ai.gd` 效用评分选技能/目标；战术目标按玩家**出战技能**（回复/增益/减益）判定，不用特性；怪物表 `AI类型`；overlay 只执行计划。探针 `probe_monster_ai` PASS。
 - 2026-12-11 怪物技能字段：怪物表新增「行动次数 / 技能 / 冷却除数」；现有怪行动次数=1；导出 `acts`/`skills`/`cd_divisor`；敌方回合按行动次数多次出手，就绪技能可放（不扣 MP），冷却=`ceil(MP/除数)` 且按怪回合倒数。无头 `probe_monster_skills` PASS。填法见 `docs/DATA_EXPORT.md`。
@@ -50,13 +51,12 @@
 
 ## 下一步
 
-1. Boss AI（阶段 C 后续，在 C0 状态结算之上）
-2. 用 Excel 填正式主线/支线任务与对话（沿用现表结构）
-3. 锻造界面
-4. 高草晃动与纵深细化
-5. 2D 光照、兽人精华 UI
-6. 商店「开启条件」按剧情标记真正上锁；`enter_map` 进图事件按需挂字段
-7. （低优先）地图传送表 / 固定遇敌表；渐进拆 `menu_screens.gd`；战斗状态图标 UI
+1. 用 Excel 填正式主线/支线任务与对话（沿用现表结构）
+2. 锻造界面
+3. 高草晃动与纵深细化
+4. 2D 光照、兽人精华 UI
+5. 商店「开启条件」按剧情标记真正上锁；`enter_map` 进图事件按需挂字段
+6. （低优先）地图传送表 / 固定遇敌表；渐进拆 `menu_screens.gd`；战斗状态图标 UI；Boss 完整 FSM/蓄力
 
 ## 未解决 / 已知限制（任务骨架批次）
 
@@ -70,7 +70,7 @@
 ## 技术债（有意暂缓）
 
 - `menu_screens.gd`：现有背包/小队/装备/技能/商店 **暂不拆**（低优先）。**新 UI 禁止再堆进该文件**；任务日志等走新脚本 + `menu_screen_open`。开工进度分析必须点名此项。见 `TECH_SPEC.md` §6。
-- 战斗状态已结算；状态图标 UI、Boss AI 权重仍后补。
+- 战斗状态已结算；Boss 中量 HP 阶段已接入；状态图标 UI、完整 Boss FSM 仍后补。
 - 锻造菜单占位；商店开启条件未锁；Tiled / Excel 地图几何未接通。
 
 ## 已完成（续）

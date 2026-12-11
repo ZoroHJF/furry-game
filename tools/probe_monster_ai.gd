@@ -185,6 +185,107 @@ func _run() -> void:
 		ok = false
 		lines.append("FAIL expected pinru=support aili=tactical in export")
 
+	# --- Boss (medium): export + HP phase skill preference ---
+	var mino: Dictionary = GameData.monster_by_id("minotaur")
+	var mino_ai: String = GameData.normalize_monster_ai(str(mino.get("ai", "")))
+	var mino_skills: Array = GameData.parse_monster_skill_ids(mino.get("skills", []))
+	lines.append("export minotaur.ai=%s skills=%d acts=%s hp=%s" % [
+		mino_ai, mino_skills.size(), str(mino.get("acts", "?")), str(mino.get("max_hp", "?"))
+	])
+	if mino_ai != "boss":
+		ok = false
+		lines.append("FAIL minotaur AI should be boss in export")
+	if mino_skills.size() < 6:
+		ok = false
+		lines.append("FAIL minotaur should have 6 skills")
+
+	g._build_battle_enemies(false, "minotaur")
+	var boss: Dictionary = g.battle_enemies[0]
+	boss = g.battle_enemy_by_uid(str(boss.uid))
+	var cds: Dictionary = {}
+	for sid0 in boss.get("skills", []):
+		cds[str(sid0)] = 0
+	g.update_battle_enemy(str(boss.uid), {
+		"ai": "boss",
+		"hp": int(boss.max_hp),
+		"skill_cd": cds,
+		"last_skill_id": "",
+	})
+	boss = g.battle_enemy_by_uid(str(boss.uid))
+	var ph1: int = MonsterAI.boss_phase(boss)
+	lines.append("boss phase fullhp=%d" % ph1)
+	if ph1 != 1:
+		ok = false
+		lines.append("FAIL full HP boss should be phase 1")
+
+	# Phase 1: control (jnseyou) should win often vs pure nuke when all ready.
+	rng.seed = 21
+	var control_picks := 0
+	var skill_picks := 0
+	var n_boss := 30
+	for bi in n_boss:
+		var pb: Dictionary = MonsterAI.decide(boss, rng, {})
+		var sidb := str(pb.get("skill_id", ""))
+		if sidb != "":
+			skill_picks += 1
+		if sidb == "jnseyou":
+			control_picks += 1
+	lines.append("phase1 skill_picks=%d/%d jnseyou=%d" % [skill_picks, n_boss, control_picks])
+	if skill_picks < int(n_boss * 0.7):
+		ok = false
+		lines.append("FAIL boss should prefer skills over basic in phase 1")
+	if control_picks < 6:
+		ok = false
+		lines.append("FAIL phase1 should often pick control (jnseyou)")
+
+	# Phase 2: low HP → prefer hard damage (jnbaoji 350%) over control.
+	g.update_battle_enemy(str(boss.uid), {
+		"hp": maxi(1, int(floor(float(boss.max_hp) * 0.35))),
+		"skill_cd": cds.duplicate(true),
+		"last_skill_id": "",
+	})
+	boss = g.battle_enemy_by_uid(str(boss.uid))
+	var ph2: int = MonsterAI.boss_phase(boss)
+	lines.append("boss phase lowhp=%d" % ph2)
+	if ph2 != 2:
+		ok = false
+		lines.append("FAIL low HP boss should be phase 2")
+	rng.seed = 33
+	var nuke_picks := 0
+	var seyou_p2 := 0
+	for bj in n_boss:
+		var pb2: Dictionary = MonsterAI.decide(boss, rng, {})
+		var sid2 := str(pb2.get("skill_id", ""))
+		if sid2 == "jnbaoji":
+			nuke_picks += 1
+		if sid2 == "jnseyou":
+			seyou_p2 += 1
+	lines.append("phase2 jnbaoji=%d jnseyou=%d /%d" % [nuke_picks, seyou_p2, n_boss])
+	if nuke_picks < seyou_p2:
+		ok = false
+		lines.append("FAIL phase2 should prefer nuke (jnbaoji) over control")
+	if nuke_picks < 8:
+		ok = false
+		lines.append("FAIL phase2 should pick jnbaoji often")
+
+	# Rotation: last_skill penalty — after jnbaoji, next pick should rarely be jnbaoji again.
+	g.update_battle_enemy(str(boss.uid), {
+		"hp": maxi(1, int(floor(float(boss.max_hp) * 0.35))),
+		"skill_cd": cds.duplicate(true),
+		"last_skill_id": "jnbaoji",
+	})
+	boss = g.battle_enemy_by_uid(str(boss.uid))
+	rng.seed = 44
+	var same_again := 0
+	for bk in 25:
+		var pb3: Dictionary = MonsterAI.decide(boss, rng, {})
+		if str(pb3.get("skill_id", "")) == "jnbaoji":
+			same_again += 1
+	lines.append("after jnbaoji repeat=%d/25" % same_again)
+	if same_again > 8:
+		ok = false
+		lines.append("FAIL boss should rotate away from last_skill more often")
+
 	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
 	for line in lines:
 		print(line)

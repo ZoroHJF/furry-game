@@ -3,9 +3,13 @@ extends RefCounted
 ## Utility-style monster decision: scores (action, target) pairs and returns a plan.
 ## Does not apply damage, FX, or cooldowns — battle_overlay executes the plan.
 ## Phase B: personality weights + BattleAiContext (focus fire / heal reserve).
+## Boss (medium): HP phase (>50% / ≤50%) skill preference + stronger rotation.
 
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _BattleStatus = preload("res://scripts/combat/battle_status.gd")
+
+## Boss phase split: ratio > this → phase 1 (setup); else phase 2 (pressure).
+const BOSS_PHASE2_HP := 0.5
 
 ## Debug: last decide() candidate scores (newest first truncated).
 static var last_debug: Array = []
@@ -32,10 +36,19 @@ static func normalize_ai(raw: String) -> String:
 			return "support"
 		"defensive", "防御":
 			return "defensive"
-		"boss":
+		"boss", "首领", "头目":
 			return "boss"
 		_:
 			return "aggressive"
+
+
+## 1 = setup/control bias; 2 = damage pressure. Non-boss always 0.
+static func boss_phase(foe: Dictionary) -> int:
+	if normalize_ai(str(foe.get("ai", ""))) != "boss":
+		return 0
+	if _hp_ratio_foe(foe) > BOSS_PHASE2_HP:
+		return 1
+	return 2
 
 
 ## Party member is a high-value tactical target if an active battle skill
@@ -116,9 +129,16 @@ static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context =
 	var focus := _ctx_focus(context)
 	var candidates: Array = []
 
+	var phase := boss_phase(foe)
+	## Boss rotates harder so a 350% nuke cannot lock every action.
+	var repeat_pen := 55.0 if ai == "boss" else 15.0
+
 	# Basic attacks vs each living party member.
 	for pid in Game.battle_living_ids():
-		var score := _score_attack(foe, str(pid), ai, false, "", focus)
+		var score := _score_attack(foe, str(pid), ai, false, "", focus, phase)
+		## Boss prefers skills over basic when any skill is ready.
+		if ai == "boss":
+			score -= 18.0
 		score += rng.randi_range(0, maxi(0, noise_cap))
 		candidates.append({
 			"action": "attack",
@@ -139,9 +159,9 @@ static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context =
 			var heal_targets: Array = _heal_target_foes(foe, ai)
 			for ht in heal_targets:
 				var tuid := str(ht.get("uid", ""))
-				var hs := _score_heal_on(foe, ht, skill_id, sk, ai, context)
+				var hs := _score_heal_on(foe, ht, skill_id, sk, ai, context, phase)
 				if last_skill == skill_id:
-					hs -= 15
+					hs -= repeat_pen
 				hs += rng.randi_range(0, maxi(0, noise_cap))
 				candidates.append({
 					"action": "skill",
@@ -153,11 +173,11 @@ static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context =
 			continue
 		# Offensive / status vs party.
 		for pid2 in Game.battle_living_ids():
-			var ss := _score_attack(foe, str(pid2), ai, true, skill_id, focus)
-			ss += _skill_base_bonus(skill_id, sk, ai)
+			var ss := _score_attack(foe, str(pid2), ai, true, skill_id, focus, phase)
+			ss += _skill_base_bonus(skill_id, sk, ai, phase)
 			ss += _redundant_status_penalty(skill_id, _BattleStatus.ally_key(str(pid2)))
 			if last_skill == skill_id:
-				ss -= 15
+				ss -= repeat_pen
 			ss += rng.randi_range(0, maxi(0, noise_cap))
 			candidates.append({
 				"action": "skill",
@@ -181,7 +201,8 @@ static func _heal_target_foes(self_foe: Dictionary, ai: String) -> Array:
 	var out: Array = []
 	# Always can consider self.
 	out.append(self_foe)
-	if ai == "aggressive":
+	## Boss / aggressive: self only (solo focus).
+	if ai == "aggressive" or ai == "boss":
 		return out
 	# Support / defensive / tactical: also injured allies.
 	for e in Game.living_battle_enemies():
@@ -212,7 +233,8 @@ static func _score_attack(
 	ai: String,
 	is_skill: bool,
 	_skill_id: String,
-	focus: String
+	focus: String,
+	phase: int = 0
 ) -> float:
 	var score := 30.0
 	if is_skill:
@@ -228,10 +250,12 @@ static func _score_attack(
 		score += 20.0
 		if ai == "tactical":
 			score += 35.0
+		elif ai == "boss":
+			score += 18.0
 	# Pack focus (phase B).
 	if focus != "" and focus == target_id:
 		score += 28.0
-		if ai == "aggressive":
+		if ai == "aggressive" or ai == "boss":
 			score += 8.0
 
 	match ai:
@@ -248,24 +272,70 @@ static func _score_attack(
 				score -= 22.0
 			elif is_tactical_target(target_id) or ratio < 0.35:
 				score += 12.0
+		"boss":
+			score += 10.0
+			if is_skill:
+				score += 16.0
+			## Phase 2: finish wounded harder.
+			if phase >= 2:
+				score += 14.0
+				if ratio < 0.45:
+					score += 22.0
+			elif ratio < 0.35:
+				score += 10.0
 		_:
 			pass
 	return score
 
 
-static func _skill_base_bonus(skill_id: String, sk: Dictionary, ai: String) -> float:
-	var bonus := float(int(sk.get("atk_percent", 0))) / 10.0
+static func _skill_base_bonus(skill_id: String, sk: Dictionary, ai: String, phase: int = 0) -> float:
+	var atk_pct := int(sk.get("atk_percent", 0))
+	var bonus := float(atk_pct) / 10.0
 	var kind := str(sk.get("kind", ""))
 	var control := kind.find("变化") >= 0 or _skill_is_support_or_control(skill_id)
-	if control and not _is_heal_skill(skill_id, sk):
+	var is_heal := _is_heal_skill(skill_id, sk)
+	## Pure setup: no meaningful damage row (色诱 etc.).
+	var pure_control := control and not is_heal and atk_pct <= 0
+	var hybrid_control := control and not is_heal and atk_pct > 0
+	if control and not is_heal:
 		if ai == "tactical":
 			bonus += 28.0
 		elif ai == "support":
 			bonus += 8.0
+		elif ai == "boss":
+			if phase <= 1:
+				if pure_control:
+					bonus += 60.0
+				elif hybrid_control:
+					bonus += 12.0
+			else:
+				if pure_control:
+					bonus += 6.0
+				elif hybrid_control:
+					bonus += 4.0
 		else:
 			bonus += 5.0
-	if ai == "aggressive" and int(sk.get("atk_percent", 0)) >= 200:
+	if ai == "aggressive" and atk_pct >= 200:
 		bonus += 15.0
+	if ai == "boss":
+		if phase >= 2:
+			## Phase 2: lean into hard hitters; pure control drops off.
+			if pure_control:
+				bonus -= 20.0
+			if atk_pct >= 300:
+				bonus += 48.0
+			elif atk_pct >= 150:
+				bonus += 24.0
+			elif atk_pct >= 100:
+				bonus += 12.0
+		else:
+			## Phase 1: prefer setup; keep nukes available but not dominant.
+			if atk_pct >= 300:
+				bonus -= 12.0
+			elif atk_pct >= 150:
+				bonus += 8.0
+			elif atk_pct > 0 and not hybrid_control:
+				bonus += 6.0
 	return bonus
 
 
@@ -291,7 +361,8 @@ static func _score_heal_on(
 	_skill_id: String,
 	_sk: Dictionary,
 	ai: String,
-	context
+	context,
+	phase: int = 0
 ) -> float:
 	var tuid := str(target_foe.get("uid", ""))
 	var self_uid := str(caster.get("uid", ""))
@@ -322,7 +393,7 @@ static func _score_heal_on(
 				score += 12.0
 			"tactical":
 				score -= 5.0
-			"aggressive":
+			"aggressive", "boss":
 				score -= 40.0
 			_:
 				score -= 10.0
@@ -343,6 +414,16 @@ static func _score_heal_on(
 				score -= 20.0
 		"tactical":
 			score -= 12.0
+		"boss":
+			## Phase 1: almost never heal. Phase 2: only when critically low.
+			if phase <= 1:
+				score -= 50.0
+			elif ratio < 0.28:
+				score += 35.0
+			elif ratio < 0.4:
+				score += 5.0
+			else:
+				score -= 25.0
 		_:
 			pass
 	return score

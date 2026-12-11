@@ -1318,7 +1318,7 @@ func _enemy_one_action(foe: Dictionary, dname: String) -> void:
 		_ai_ctx.reserve_heal(target_id)
 	elif target_id != "" and Game.battle_living_ids().has(target_id):
 		var ai_type := _MonsterAI.normalize_ai(str(foe.get("ai", "aggressive")))
-		if ai_type == "aggressive" or ai_type == "tactical" or ai_type == "defensive":
+		if ai_type == "aggressive" or ai_type == "tactical" or ai_type == "defensive" or ai_type == "boss":
 			_ai_ctx.reserve_focus(target_id)
 	if action == "skill" and skill_id != "":
 		await _enemy_use_skill(foe, dname, skill_id, target_id)

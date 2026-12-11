@@ -236,7 +236,7 @@ static func normalize_monster_ai(raw: String) -> String:
 			return "support"
 		"defensive", "防御":
 			return "defensive"
-		"boss":
+		"boss", "首领", "头目":
 			return "boss"
 		_:
 			return "aggressive"
