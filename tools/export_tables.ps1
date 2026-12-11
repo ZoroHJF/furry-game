@@ -81,6 +81,7 @@ $ZH = @{
   MonActs = (Z 0x884C,0x52A8,0x6B21,0x6570) # 行动次数
   MonSkills = (Z 0x6280,0x80FD) # 技能
   MonCdDiv = (Z 0x51B7,0x5374,0x9664,0x6570) # 冷却除数
+  MonAI = (Z 0x0041,0x0049,0x7C7B,0x578B) # AI类型 (A I 类型)
   MapSrc = (Z 0x5730,0x56FE,0x6570,0x636E,0x6E90)
   Tip = (Z 0x63D0,0x793A)
   RaceId = ((Z 0x79CD,0x65CF) + 'id')
@@ -289,6 +290,7 @@ foreach ($row in $monData.rows) {
     acts=(To-Int (RGet $row $ZH.MonActs) 1)
     skills=$skillIds
     cd_divisor=(To-Int (RGet $row $ZH.MonCdDiv) 0)
+    ai=$(if ((RGet $row $ZH.MonAI) -ne '') { RGet $row $ZH.MonAI } else { 'aggressive' })
   }
 }
 $byId = @{}; $uniq = @(); foreach ($m in $monsters) { if ($byId.ContainsKey($m.id)) { continue }; $byId[$m.id] = $true; $uniq += ,$m }; $monsters = $uniq

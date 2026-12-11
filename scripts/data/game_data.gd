@@ -225,6 +225,23 @@ static func monster_skill_cooldown_turns(skill_mp: int, cd_divisor: int) -> int:
 	return int(ceil(float(mp) / float(cd_divisor)))
 
 
+static func normalize_monster_ai(raw: String) -> String:
+	var s := raw.strip_edges().to_lower()
+	match s:
+		"aggressive", "攻击", "进攻":
+			return "aggressive"
+		"tactical", "战术":
+			return "tactical"
+		"support", "辅助":
+			return "support"
+		"defensive", "防御":
+			return "defensive"
+		"boss":
+			return "boss"
+		_:
+			return "aggressive"
+
+
 static func all_monsters() -> Array:
 	_ensure()
 	var out: Array = []

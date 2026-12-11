@@ -947,6 +947,9 @@ func _build_battle_enemies(wild: bool, trigger_id: String) -> void:
 			"skills": skill_ids,
 			"cd_divisor": int(mon.get("cd_divisor", 0)),
 			"skill_cd": skill_cd,
+			"ai": _GameData.normalize_monster_ai(str(mon.get("ai", "aggressive"))),
+			"ai_noise": int(mon.get("ai_noise", 0)),
+			"last_skill_id": "",
 		})
 	if battle_enemies.size() > 0:
 		battle_monster_id = str(battle_enemies[0].get("id", trigger_id))

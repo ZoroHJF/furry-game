@@ -10,6 +10,7 @@ const _BattleFx = preload("res://scripts/combat/battle_fx.gd")
 const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 const _Formation = preload("res://scripts/combat/battle_formation.gd")
+const _MonsterAI = preload("res://scripts/combat/monster_ai.gd")
 
 const SCENE_H := 500
 const CARD_AREA_W := 760.0
@@ -1234,24 +1235,29 @@ func _enemy_turn() -> void:
 	_log_label.text = "请选择行动。"
 
 
-## One enemy action: ready skill (no MP cost) or basic attack. Applies skill CD on use.
+## One enemy action: MonsterAI decides; this layer only executes.
 func _enemy_one_action(foe: Dictionary, dname: String) -> void:
 	var uid := str(foe.get("uid", ""))
-	var ready: Array = Game.enemy_ready_skills(uid)
-	var skill_id := ""
-	if not ready.is_empty():
-		skill_id = str(ready[randi() % ready.size()])
-	if skill_id != "":
-		await _enemy_use_skill(foe, dname, skill_id)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var plan: Dictionary = _MonsterAI.decide(foe, rng, {})
+	var action := str(plan.get("action", "attack"))
+	var skill_id := str(plan.get("skill_id", ""))
+	var target_id := str(plan.get("target_id", ""))
+	if action == "skill" and skill_id != "":
+		await _enemy_use_skill(foe, dname, skill_id, target_id)
+		Game.update_battle_enemy(uid, {"last_skill_id": skill_id})
 	else:
-		await _enemy_basic_attack(foe, dname)
+		await _enemy_basic_attack(foe, dname, target_id)
+		Game.update_battle_enemy(uid, {"last_skill_id": ""})
 
 
-func _enemy_basic_attack(foe: Dictionary, dname: String) -> void:
+func _enemy_basic_attack(foe: Dictionary, dname: String, target_id: String = "") -> void:
 	var allies: Array = Game.battle_living_ids()
 	if allies.is_empty():
 		return
-	var target_id := str(allies[randi() % allies.size()])
+	if target_id == "" or not allies.has(target_id):
+		target_id = str(allies[randi() % allies.size()])
 	var sheet: Dictionary = Game.combat_sheet(target_id)
 	var pool: Dictionary = Game.member(target_id)
 	_log_label.text = "%s发动了攻击！" % dname
@@ -1267,10 +1273,10 @@ func _enemy_basic_attack(foe: Dictionary, dname: String) -> void:
 	await _apply_enemy_blow_to_ally(target_id, pool, blow)
 
 
-func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String) -> void:
+func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String, target_id: String = "") -> void:
 	var sk: Dictionary = _GameData.skill_by_id(skill_id)
 	if sk.is_empty():
-		await _enemy_basic_attack(foe, dname)
+		await _enemy_basic_attack(foe, dname, target_id)
 		return
 	var uid := str(foe.get("uid", ""))
 	var cd_turns := _GameData.monster_skill_cooldown_turns(int(sk.get("mp", 0)), int(foe.get("cd_divisor", 0)))
@@ -1285,7 +1291,7 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String) -> void:
 	var caster: Sprite2D = _enemy_sprite(uid)
 
 	# Heal / self: restore own HP (no MP spend).
-	if target_mode == "self" or kind.find("治疗") >= 0 or kind.find("heal") >= 0:
+	if target_mode == "self" or kind.find("治疗") >= 0 or kind.find("回复") >= 0 or kind.find("heal") >= 0:
 		_log_label.text = "%s使出了%s！" % [dname, str(sk.get("name", skill_id))]
 		await _pause(0.2)
 		var impact := _enemy_impact(uid)
@@ -1297,16 +1303,22 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String) -> void:
 		var max_hp := int(foe.get("max_hp", 1))
 		var before := int(foe.get("hp", 0))
 		var heal_amt := int(floor(float(max_hp) * 0.25))
+		# Prefer table heal effect if present.
+		for fx in _GameData.skill_effects_of(skill_id):
+			if typeof(fx) == TYPE_DICTIONARY and str(fx.get("effect", "")) == "heal" and str(fx.get("param", "")) == "maxHpPercent":
+				heal_amt = int(floor(float(max_hp) * float(int(fx.get("value", 25))) / 100.0))
+				break
 		var new_hp := mini(max_hp, before + heal_amt)
 		Game.set_battle_enemy_hp(uid, new_hp)
 		_log_label.text = "%s回复了 %d 点生命。" % [dname, new_hp - before]
 		return
 
-	# Offensive / status aimed at party: pick a living ally.
+	# Offensive / status aimed at party.
 	var allies: Array = Game.battle_living_ids()
 	if allies.is_empty():
 		return
-	var target_id := str(allies[randi() % allies.size()])
+	if target_id == "" or not allies.has(target_id):
+		target_id = str(allies[randi() % allies.size()])
 	var sheet: Dictionary = Game.combat_sheet(target_id)
 	var pool: Dictionary = Game.member(target_id)
 	_log_label.text = "%s使出了%s！" % [dname, str(sk.get("name", skill_id))]

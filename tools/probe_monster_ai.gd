@@ -1,0 +1,123 @@
+extends SceneTree
+## Headless: MonsterAI scoring — tactical target by equipped skills, heal gate, CD.
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var g = root.get_node_or_null("Game")
+	if g == null:
+		print("RESULT: FAIL")
+		print("Game autoload missing")
+		quit(1)
+		return
+
+	var ok := true
+	var lines: PackedStringArray = []
+	var GameData = load("res://scripts/data/game_data.gd")
+	var MonsterAI = load("res://scripts/combat/monster_ai.gd")
+
+	# Ensure zoro has a heal/support skill on for tactical tag; ray damage-only if possible.
+	# starting kits may already include skills — force known set for probe.
+	g.learned = {
+		"zoro": [{"id": "jnjinjibaoza", "on": true}, {"id": "bite", "on": true}],
+		"ray": [{"id": "bite", "on": true}],
+		"shadow": [{"id": "jnzhengbang", "on": true}],
+	}
+	g.deployed = {"zoro": true, "ray": true, "shadow": true}
+	g.battle_line = ["zoro", "ray", "shadow"]
+	g.in_battle = true
+	# Damage both so HP ratios matter; zoro lower.
+	var z: Dictionary = g.member("zoro")
+	var zs: Dictionary = g.combat_sheet("zoro")
+	z.hp = maxi(1, int(floor(float(zs.max_hp) * 0.15)))
+	g.party.zoro = z
+	var r: Dictionary = g.member("ray")
+	var rs: Dictionary = g.combat_sheet("ray")
+	r.hp = int(rs.max_hp)
+	g.party.ray = r
+	var sh: Dictionary = g.member("shadow")
+	var ss: Dictionary = g.combat_sheet("shadow")
+	sh.hp = int(ss.max_hp)
+	g.party.shadow = sh
+
+	var tac_z: bool = MonsterAI.is_tactical_target("zoro")
+	var tac_r: bool = MonsterAI.is_tactical_target("ray")
+	lines.append("tactical zoro=%s ray=%s" % [tac_z, tac_r])
+	if not tac_z or tac_r:
+		ok = false
+		lines.append("FAIL tactical tag should be zoro only (heal skill on)")
+
+	g._build_battle_enemies(false, "minotaur")
+	var foe: Dictionary = g.battle_enemies[0]
+	foe = g.battle_enemy_by_uid(str(foe.uid))
+	lines.append("foe ai=%s skills=%s" % [foe.get("ai", "?"), str(foe.get("skills", []))])
+	if str(GameData.normalize_monster_ai(str(foe.get("ai", "")))) == "":
+		ok = false
+
+	# Fixed RNG: decide should prefer low-HP tactical zoro over full-HP ray often.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var zoro_picks := 0
+	var n := 40
+	for i in n:
+		var plan: Dictionary = MonsterAI.decide(foe, rng, {})
+		if str(plan.get("target_id", "")) == "zoro":
+			zoro_picks += 1
+	lines.append("seed42 zoro_target_picks=%d/%d" % [zoro_picks, n])
+	if zoro_picks < int(n * 0.45):
+		ok = false
+		lines.append("FAIL expected zoro preferred as low-HP tactical target")
+
+	# Full HP foe: heal skill should lose to attacks.
+	g.update_battle_enemy(str(foe.uid), {
+		"hp": int(foe.max_hp),
+		"skills": ["jnjinjibaoza", "jnshuiqiang"],
+		"skill_cd": {"jnjinjibaoza": 0, "jnshuiqiang": 0},
+		"ai": "aggressive",
+		"cd_divisor": 5,
+	})
+	foe = g.battle_enemy_by_uid(str(foe.uid))
+	rng.seed = 7
+	var heal_picks := 0
+	for j in 20:
+		var p2: Dictionary = MonsterAI.decide(foe, rng, {})
+		if str(p2.get("skill_id", "")) == "jnjinjibaoza":
+			heal_picks += 1
+	lines.append("fullhp heal_picks=%d/20" % heal_picks)
+	if heal_picks > 2:
+		ok = false
+		lines.append("FAIL heal should rarely win at full HP")
+
+	# Low HP + support AI: heal preferred.
+	g.update_battle_enemy(str(foe.uid), {
+		"hp": maxi(1, int(floor(float(foe.max_hp) * 0.25))),
+		"ai": "support",
+		"skill_cd": {"jnjinjibaoza": 0, "jnshuiqiang": 0},
+	})
+	foe = g.battle_enemy_by_uid(str(foe.uid))
+	rng.seed = 3
+	var heal2 := 0
+	for k in 20:
+		var p3: Dictionary = MonsterAI.decide(foe, rng, {})
+		if str(p3.get("skill_id", "")) == "jnjinjibaoza":
+			heal2 += 1
+	lines.append("lowhp support heal_picks=%d/20" % heal2)
+	if heal2 < 10:
+		ok = false
+		lines.append("FAIL support AI should heal when low HP")
+
+	# CD blocks skill
+	g.update_battle_enemy(str(foe.uid), {"skill_cd": {"jnjinjibaoza": 3, "jnshuiqiang": 3}})
+	var ready: Array = g.enemy_ready_skills(str(foe.uid))
+	lines.append("on_cd ready=%s" % str(ready))
+	if not ready.is_empty():
+		ok = false
+		lines.append("FAIL ready skills should be empty when all on CD")
+
+	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
+	for line in lines:
+		print(line)
+	quit(0 if ok else 1)
