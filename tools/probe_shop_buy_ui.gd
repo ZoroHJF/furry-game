@@ -89,25 +89,75 @@ func _run() -> void:
 	ms._close_shop_pop()
 	await process_frame
 
-	# Church rest entry present
+	# Church rest: right-aligned gold + confirm popup before heal
+	g.gold = 500
+	g.deployed = {"zoro": true, "ray": true, "shadow": false}
+	var z0: Dictionary = g.member("zoro")
+	z0.hp = 1
+	z0.mp = 0
+	g.party.zoro = z0
 	g.open_menu_screen("church")
 	await process_frame
 	ms._shop_page = "root"
 	ms._refresh_shop()
 	await process_frame
 	var entries: Array = ms._church_entries()
+	var rest_entry: Dictionary = {}
 	var labels: PackedStringArray = []
 	for e in entries:
 		labels.append(str(e.get("label", "")))
+		if str(e.get("label", "")) == "休息":
+			rest_entry = e
 	lines.append("church root=%s" % ", ".join(labels))
-	var has_rest := false
-	for lb in labels:
-		if str(lb).begins_with("休息"):
-			has_rest = true
-			break
-	if not has_rest:
+	if rest_entry.is_empty():
 		ok = false
 		lines.append("FAIL church missing 休息")
+	else:
+		var right_txt := str(rest_entry.get("right", ""))
+		lines.append("rest right=%s" % right_txt)
+		if not right_txt.ends_with("金币"):
+			ok = false
+			lines.append("FAIL rest gold not in right field")
+		# Row should render with empty button text + child labels
+		var found_right_row := false
+		for i in ms._nav.size():
+			var item: Dictionary = ms._nav.items[i]
+			var ctrl: Control = item.control
+			if ctrl is Button and ctrl.get_child_count() >= 2:
+				var name_lab = ctrl.get_child(0)
+				if name_lab is Label and str(name_lab.text) == "休息":
+					var price_lab = ctrl.get_child(1)
+					if price_lab is Label:
+						lines.append("rest row right label=%s" % price_lab.text)
+						if price_lab.horizontal_alignment != HORIZONTAL_ALIGNMENT_RIGHT:
+							ok = false
+							lines.append("FAIL rest price not right-aligned")
+						found_right_row = true
+						break
+		if not found_right_row:
+			ok = false
+			lines.append("FAIL rest dual-label row not built")
+
+		ms._begin_church_rest()
+		await process_frame
+		lines.append("rest pop mode=%s" % ms._shop_pop_mode)
+		if ms._shop_pop_mode != "confirm" or ms._shop_pop == null:
+			ok = false
+			lines.append("FAIL expected rest confirm popup")
+		else:
+			var gold_before: int = int(g.gold)
+			ms._nav.set_cursor(0)
+			ms._nav.activate()
+			await process_frame
+			await process_frame
+			var z_sheet: Dictionary = g.combat_sheet("zoro")
+			lines.append(
+				"after rest gold=%d->%d hp=%d/%d note=%s"
+				% [gold_before, g.gold, int(g.member("zoro").hp), int(z_sheet.max_hp), ms._shop_note]
+			)
+			if g.gold != gold_before - 100 or int(g.member("zoro").hp) != int(z_sheet.max_hp):
+				ok = false
+				lines.append("FAIL rest confirm did not heal/charge")
 
 	_finish(ok, lines)
 

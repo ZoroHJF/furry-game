@@ -1258,10 +1258,36 @@ func _refresh_shop() -> void:
 	var row_w := left_w - 36.0
 	for e in entries:
 		var row := Button.new()
-		row.text = str(e.label)
 		row.custom_minimum_size = Vector2(row_w, 46)
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_Ui.apply_button(row)
+		var right_txt := str(e.get("right", ""))
+		if right_txt != "":
+			## Name left / price right (same pattern as bag rows).
+			row.text = ""
+			var name_l := Label.new()
+			name_l.text = str(e.get("label", ""))
+			name_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			name_l.offset_left = 14
+			name_l.offset_right = -110
+			name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			name_l.clip_text = true
+			name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_Ui.apply_label(name_l, 20)
+			row.add_child(name_l)
+			var price_l := Label.new()
+			price_l.text = right_txt
+			price_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			price_l.offset_left = 14
+			price_l.offset_right = -14
+			price_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			price_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			price_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_Ui.apply_label(price_l, 20)
+			row.add_child(price_l)
+		else:
+			row.text = str(e.label)
 		var act: Callable = e.act
 		row.pressed.connect(act)
 		list.add_child(row)
@@ -1470,16 +1496,16 @@ func _church_entries() -> Array:
 				_refresh_shop()
 		})
 		out.append({
-			"label": "休息    %d金币" % rest_cost,
+			"label": "休息",
+			"right": "%d金币" % rest_cost,
 			"preview": {
 				"kind": "action",
 				"title": "休息",
 				"body": "花费 %d 金币，回复出战小队成员的全部 HP 与 MP。" % rest_cost,
 			},
 			"act": func():
-				_shop_note = Game.church_rest()
 				_shop_cursor = _nav.cursor
-				_refresh_shop()
+				_begin_church_rest()
 		})
 		out.append({
 			"label": "对话",
@@ -1522,6 +1548,76 @@ func _shop_talk() -> void:
 	else:
 		_shop_note = "药水都是新鲜的，出门前带一瓶稳当。"
 	_refresh_shop()
+
+
+func _begin_church_rest() -> void:
+	var cost := int(_GameData.pastor().get("rest_gold", 100))
+	if Game.gold < cost:
+		_shop_note = "金币不够。"
+		_refresh_shop()
+		return
+	var living := 0
+	for id in Game.deployed_ids():
+		if Game.is_alive(id):
+			living += 1
+	if living <= 0:
+		_shop_note = "没有可休息的出战伙伴。"
+		_refresh_shop()
+		return
+	_show_rest_confirm_popup()
+
+
+func _show_rest_confirm_popup() -> void:
+	_close_shop_pop_only()
+	var cost := int(_GameData.pastor().get("rest_gold", 100))
+	_shop_pop_mode = "confirm"
+	var overlay := Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(overlay)
+	_shop_pop = overlay
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.62)
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_close_shop_pop()
+	)
+	overlay.add_child(dim)
+	var panel := Panel.new()
+	panel.position = Vector2(300, 200)
+	panel.size = Vector2(680, 300)
+	panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.96), Color("e6c36a")))
+	overlay.add_child(panel)
+	_label(panel, "休息恢复出战伙伴的全部 HP 与 MP，花费 %d 金币？" % cost, 40, 48, 600, 80, 26).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(panel, "当前金币 %d" % Game.gold, 40, 130, 600, 28, 20, Color("c4a882"))
+
+	_nav.clear()
+	var yes := Button.new()
+	yes.text = "确认"
+	yes.focus_mode = Control.FOCUS_NONE
+	yes.position = Vector2(60, 190)
+	yes.size = Vector2(180, 52)
+	_Ui.apply_button(yes)
+	var do_rest := func():
+		_shop_note = Game.church_rest()
+		_close_shop_pop_only()
+		_refresh_shop()
+	yes.pressed.connect(do_rest)
+	panel.add_child(yes)
+	_nav.add(yes, do_rest)
+
+	var no := Button.new()
+	no.text = "取消"
+	no.focus_mode = Control.FOCUS_NONE
+	no.position = Vector2(320, 190)
+	no.size = Vector2(180, 52)
+	_Ui.apply_button(no)
+	no.pressed.connect(_close_shop_pop)
+	panel.add_child(no)
+	_nav.add(no, _close_shop_pop)
+	_nav.set_cursor(0)
+	_note.text = "确认休息？左右选择，Z 确定；× 关闭弹窗。"
 
 
 func _begin_buy(item_id: String) -> void:
