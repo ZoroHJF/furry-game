@@ -12,6 +12,7 @@ const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 const _Formation = preload("res://scripts/combat/battle_formation.gd")
 const _MonsterAI = preload("res://scripts/combat/monster_ai.gd")
 const _BattleAiContext = preload("res://scripts/combat/battle_ai_context.gd")
+const _BattleStatus = preload("res://scripts/combat/battle_status.gd")
 
 const SCENE_H := 500
 const CARD_AREA_W := 760.0
@@ -609,7 +610,24 @@ func _pick_next_unacted() -> String:
 	return str(living[0]) if living.size() > 0 else ""
 
 
+func _run_skip_ally_turn() -> void:
+	if not visible or _busy:
+		return
+	if not _BattleStatus.has_skip(_BattleStatus.ally_key(_active)):
+		_show_command_or_acted()
+		return
+	_busy = true
+	_set_commands_enabled(false)
+	var sheet: Dictionary = Game.combat_sheet(_active)
+	_log_label.text = "%s无法行动！" % str(sheet.get("name", _active))
+	await _pause(0.45)
+	await _finish_player_action()
+
+
 func _show_command_or_acted() -> void:
+	if _BattleStatus.has_skip(_BattleStatus.ally_key(_active)):
+		call_deferred("_run_skip_ally_turn")
+		return
 	_list_scroll.visible = false
 	_mode = Mode.COMMAND
 	if _has_acted(_active):
@@ -947,7 +965,8 @@ func _on_cast_skill(skill_id: String) -> void:
 			int(sk.get("hit", 100)),
 			"使出了%s！" % str(sk.name),
 			str(sk.get("anim", "")),
-			str(foes[0].get("uid", ""))
+			str(foes[0].get("uid", "")),
+			skill_id
 		)
 		return
 	_aim_skill_id = skill_id
@@ -993,11 +1012,12 @@ func _on_enemy_aimed(uid: String) -> void:
 			int(sk.get("hit", 100)),
 			"使出了%s！" % str(sk.name),
 			str(sk.get("anim", "")),
-			uid
+			uid,
+			skill_id
 		)
 		return
 	_show_command_or_acted()
-	_run_player_strike(100, 100, "", "", uid)
+	_run_player_strike(100, 100, "", "", uid, "")
 
 
 func _cast_self_skill(skill_id: String, target_id: String) -> void:
@@ -1027,14 +1047,26 @@ func _cast_self_skill(skill_id: String, target_id: String) -> void:
 	})
 	var sheet: Dictionary = Game.combat_sheet(target_id)
 	var target: Dictionary = Game.member(target_id)
-	var heal_amt := int(floor(float(sheet.max_hp) * 0.25))
-	var before := int(target.hp)
-	target.hp = mini(int(sheet.max_hp), before + heal_amt)
-	Game.party[target_id] = target
-	var gained := int(target.hp) - before
-	_log_label.text = "%s对%s使出了%s，回复 %d 点生命。" % [
-		pool.get("name", _active), target.get("name", target_id), sk.name, gained
-	]
+	var ally_k := _BattleStatus.ally_key(target_id)
+	var heal_amt := _BattleStatus.heal_amount_from_skill(skill_id, int(sheet.max_hp))
+	var parts: PackedStringArray = []
+	if heal_amt > 0:
+		var before := int(target.hp)
+		target.hp = _Logic.heal(before, int(sheet.max_hp), heal_amt)
+		Game.party[target_id] = target
+		var gained := int(target.hp) - before
+		parts.append("回复 %d 点生命" % gained)
+	var notes: PackedStringArray = _BattleStatus.apply_skill_effects(skill_id, ally_k)
+	for n in notes:
+		parts.append(str(n).trim_suffix("。"))
+	if parts.is_empty():
+		_log_label.text = "%s对%s使出了%s。" % [
+			pool.get("name", _active), target.get("name", target_id), sk.name
+		]
+	else:
+		_log_label.text = "%s对%s使出了%s，%s。" % [
+			pool.get("name", _active), target.get("name", target_id), sk.name, "，".join(parts)
+		]
 	_refresh()
 	await _finish_player_action()
 
@@ -1117,7 +1149,14 @@ func _display_name_for_uid(uid: String) -> String:
 	return "敌人"
 
 
-func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_anim: String = "", target_uid: String = "") -> void:
+func _run_player_strike(
+	atk_percent: int,
+	skill_hit: int,
+	lead: String,
+	skill_anim: String = "",
+	target_uid: String = "",
+	skill_id: String = ""
+) -> void:
 	_busy = true
 	_set_commands_enabled(false)
 	_cmd_grid.visible = true
@@ -1149,21 +1188,38 @@ func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_an
 		## Normal attack: party member lunges forward like skill cast poses.
 		await _fx.attack_lunge(_caster_sprite())
 
+	var ally_k := _BattleStatus.ally_key(_active)
+	var foe_k := _BattleStatus.foe_key(target_uid)
+	var atk_use := _BattleStatus.modified_stat(ally_k, int(sheet.atk), "atk")
+	var def_use := _BattleStatus.modified_stat(foe_k, int(foe.def), "def")
+	var pct := atk_percent
+	var do_damage := skill_id == "" or _BattleStatus.skill_has_damage_effect(skill_id) or pct > 0
+	if skill_id != "" and not _BattleStatus.skill_has_damage_effect(skill_id) and pct <= 0:
+		do_damage = false
+		pct = 100 ## hit check only
 	var blow: Dictionary = _Logic.strike(
-		int(sheet.atk), int(foe.def), int(sheet.crit), int(foe.tough),
+		atk_use, def_use, int(sheet.crit), int(foe.tough),
 		str(sheet.element), str(foe.get("element", "")),
 		int(sheet.hit), int(foe.get("dodge", 0)),
 		_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule(),
-		atk_percent, skill_hit
+		pct, skill_hit
 	)
 	if blow.hit:
-		var new_hp := _Logic.apply_damage(int(foe.hp), int(blow.amount))
-		Game.set_battle_enemy_hp(target_uid, new_hp)
-		await _fx.hit_react(tgt_spr)
-		await _show_hit(int(blow.amount), blow.crit, impact)
-		_log_label.text = _damage_line(int(blow.amount), blow.crit)
-		if new_hp <= 0:
-			_log_label.text = "打倒了%s！" % dname
+		if do_damage:
+			var new_hp := _Logic.apply_damage(int(foe.hp), int(blow.amount))
+			Game.set_battle_enemy_hp(target_uid, new_hp)
+			await _fx.hit_react(tgt_spr)
+			await _show_hit(int(blow.amount), blow.crit, impact)
+			_log_label.text = _damage_line(int(blow.amount), blow.crit)
+			if new_hp <= 0:
+				_log_label.text = "打倒了%s！" % dname
+		else:
+			await _fx.hit_react(tgt_spr)
+			_log_label.text = "命中了%s！" % dname
+		if skill_id != "" and int(Game.battle_enemy_by_uid(target_uid).get("hp", 0)) > 0:
+			var notes: PackedStringArray = _BattleStatus.apply_skill_effects(skill_id, foe_k)
+			if notes.size() > 0:
+				_log_label.text = "%s%s" % [_log_label.text, "".join(notes)]
 	else:
 		_log_label.text = "没有命中。"
 	_refresh()
@@ -1175,6 +1231,7 @@ func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_an
 
 
 func _finish_player_action() -> void:
+	_BattleStatus.tick(_BattleStatus.ally_key(_active))
 	_acted[_active] = true
 	_aim_item = ""
 	_aim_skill_id = ""
@@ -1215,6 +1272,12 @@ func _enemy_turn() -> void:
 		var uid := str(foe.get("uid", ""))
 		var dname := str(labels[i]) if i < labels.size() else str(foe.get("name", "?"))
 		Game.tick_enemy_skill_cooldowns(uid)
+		var foe_k := _BattleStatus.foe_key(uid)
+		if _BattleStatus.has_skip(foe_k):
+			_log_label.text = "%s无法行动！" % dname
+			await _pause(0.4)
+			_BattleStatus.tick(foe_k)
+			continue
 		var acts := maxi(1, int(foe.get("acts", 1)))
 		for _a in acts:
 			live = Game.battle_enemy_by_uid(uid)
@@ -1226,6 +1289,8 @@ func _enemy_turn() -> void:
 			await _enemy_one_action(live, dname)
 			_refresh()
 			await _pause(0.35)
+		## One duration tick per foe turn package (not per multi-act).
+		_BattleStatus.tick(foe_k)
 	if Game.battle_living_ids().is_empty():
 		await _defeat()
 		return
@@ -1275,8 +1340,12 @@ func _enemy_basic_attack(foe: Dictionary, dname: String, target_id: String = "")
 	await _pause(0.25)
 	var caster: Sprite2D = _enemy_sprite(str(foe.get("uid", "")))
 	await _fx.attack_lunge(caster)
+	var foe_k := _BattleStatus.foe_key(str(foe.get("uid", "")))
+	var ally_k := _BattleStatus.ally_key(target_id)
 	var blow: Dictionary = _Logic.strike(
-		int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
+		_BattleStatus.modified_stat(foe_k, int(foe.atk), "atk"),
+		_BattleStatus.modified_stat(ally_k, int(sheet.def), "def"),
+		int(foe.get("crit", 0)), int(sheet.tough),
 		str(foe.get("element", "")), str(sheet.element),
 		int(foe.get("hit", 0)), int(sheet.dodge),
 		_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule()
@@ -1301,8 +1370,15 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String, target_i
 	var anim := str(sk.get("anim", ""))
 	var caster: Sprite2D = _enemy_sprite(uid)
 
-	# Heal: restore HP on planned foe (self or ally). No MP spend.
-	if target_mode == "self" or kind.find("治疗") >= 0 or kind.find("回复") >= 0 or kind.find("heal") >= 0:
+	# Self / heal / ally-support: no MP spend; apply heal + any status on the foe key.
+	var is_support := (
+		target_mode == "self"
+		or kind.find("治疗") >= 0
+		or kind.find("回复") >= 0
+		or kind.find("heal") >= 0
+		or _BattleStatus.skill_has_heal_effect(skill_id)
+	)
+	if is_support:
 		var heal_uid := target_id if target_id != "" else uid
 		var heal_foe: Dictionary = Game.battle_enemy_by_uid(heal_uid)
 		if heal_foe.is_empty() or int(heal_foe.get("hp", 0)) <= 0:
@@ -1320,17 +1396,25 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String, target_i
 		})
 		var max_hp := int(heal_foe.get("max_hp", 1))
 		var before := int(heal_foe.get("hp", 0))
-		var heal_amt := int(floor(float(max_hp) * 0.25))
-		for fx in _GameData.skill_effects_of(skill_id):
-			if typeof(fx) == TYPE_DICTIONARY and str(fx.get("effect", "")) == "heal" and str(fx.get("param", "")) == "maxHpPercent":
-				heal_amt = int(floor(float(max_hp) * float(int(fx.get("value", 25))) / 100.0))
-				break
-		var new_hp := mini(max_hp, before + heal_amt)
-		Game.set_battle_enemy_hp(heal_uid, new_hp)
-		if heal_uid == uid:
-			_log_label.text = "%s回复了 %d 点生命。" % [dname, new_hp - before]
+		var heal_amt := _BattleStatus.heal_amount_from_skill(skill_id, max_hp)
+		var parts: PackedStringArray = []
+		if heal_amt > 0:
+			var new_hp := _Logic.heal(before, max_hp, heal_amt)
+			Game.set_battle_enemy_hp(heal_uid, new_hp)
+			var gained := new_hp - before
+			if heal_uid == uid:
+				parts.append("回复了 %d 点生命" % gained)
+			else:
+				parts.append("为%s回复了 %d 点生命" % [heal_name, gained])
+		var foe_notes: PackedStringArray = _BattleStatus.apply_skill_effects(
+			skill_id, _BattleStatus.foe_key(heal_uid)
+		)
+		for n in foe_notes:
+			parts.append(str(n).trim_suffix("。"))
+		if parts.is_empty():
+			_log_label.text = "%s使出了%s。" % [dname, str(sk.get("name", skill_id))]
 		else:
-			_log_label.text = "%s为%s回复了 %d 点生命。" % [dname, heal_name, new_hp - before]
+			_log_label.text = "%s%s。" % [dname, "，".join(parts)]
 		return
 
 	# Offensive / status aimed at party.
@@ -1354,16 +1438,34 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String, target_i
 	else:
 		await _fx.attack_lunge(caster)
 	var atk_percent := int(sk.get("atk_percent", 100))
-	if atk_percent <= 0:
+	var do_damage := _BattleStatus.skill_has_damage_effect(skill_id) or atk_percent > 0
+	if not _BattleStatus.skill_has_damage_effect(skill_id) and atk_percent <= 0:
+		do_damage = false
 		atk_percent = 100
+	elif atk_percent <= 0:
+		atk_percent = 100
+	var foe_k := _BattleStatus.foe_key(uid)
+	var ally_k := _BattleStatus.ally_key(target_id)
 	var blow: Dictionary = _Logic.strike(
-		int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
+		_BattleStatus.modified_stat(foe_k, int(foe.atk), "atk"),
+		_BattleStatus.modified_stat(ally_k, int(sheet.def), "def"),
+		int(foe.get("crit", 0)), int(sheet.tough),
 		str(foe.get("element", "")), str(sheet.element),
 		int(foe.get("hit", 0)), int(sheet.dodge),
 		_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule(),
 		atk_percent, int(sk.get("hit", 100))
 	)
-	await _apply_enemy_blow_to_ally(target_id, pool, blow)
+	if blow.hit:
+		if do_damage:
+			await _apply_enemy_blow_to_ally(target_id, pool, blow)
+		else:
+			_log_label.text = "命中了%s！" % str(pool.get("name", target_id))
+		if Game.is_alive(target_id):
+			var notes: PackedStringArray = _BattleStatus.apply_skill_effects(skill_id, ally_k)
+			if notes.size() > 0:
+				_log_label.text = "%s%s" % [_log_label.text, "".join(notes)]
+	else:
+		_log_label.text = "没有命中。"
 
 
 func _apply_enemy_blow_to_ally(target_id: String, pool: Dictionary, blow: Dictionary) -> void:

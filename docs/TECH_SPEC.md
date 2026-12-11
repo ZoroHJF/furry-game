@@ -71,8 +71,14 @@
 
 ### 6.3 其它有意暂缓
 
-- 技能状态效果（降攻/禁行动等）表有数据、战斗未完整结算。
 - 锻造菜单仍占位；商店开启条件未锁；Tiled/Excel 地图几何未接通。
+- Boss AI 专用权重（阶段 C 后续）；战斗内状态图标 UI 仍可后补。
+
+### 6.4 战斗状态结算（阶段 C0，已接入）
+
+- 存储：`scripts/combat/battle_status.gd`（`statpct` / `skip` / heal 解析）。
+- 结算：`battle_overlay` 命中后 `apply_skill_effects`；打击用 `modified_stat`；持有 `skip` 则跳过行动。
+- 开战 / `end_battle` 清空状态。详见 `docs/DATA_EXPORT.md`「技能效果结算」。
 
 ## 8. 任务 / 事件 / 剧情（骨架约定）
 
@@ -93,7 +99,7 @@
 D:\Program Files\Godot_v4.7.2-stable_win64_console.exe --headless --path D:\WorkStation\furry --script res://tools/probe_*.gd
 ```
 
-常用：`probe_spawns`、`probe_growth`、`probe_menus`、`probe_close_x`、`probe_gear_popup`、`probe_gear_info_text`、`probe_shop`、`probe_battle_ext`、`probe_follow`、`probe_quest_data`、`probe_quest_save`、`probe_event_once`、`probe_dialog_branch`、`probe_quest_ui`、`probe_quest_flow`、`probe_art_catalog`。
+常用：`probe_spawns`、`probe_growth`、`probe_menus`、`probe_close_x`、`probe_gear_popup`、`probe_gear_info_text`、`probe_shop`、`probe_battle_ext`、`probe_battle_status`、`probe_monster_ai`、`probe_follow`、`probe_quest_data`、`probe_quest_save`、`probe_event_once`、`probe_dialog_branch`、`probe_quest_ui`、`probe_quest_flow`、`probe_art_catalog`。
 
 ## 9. 表现层 / 美术路径
 

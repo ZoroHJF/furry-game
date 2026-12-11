@@ -8,8 +8,9 @@
 
 ## 已完成
 
+- 2026-12-11 战斗状态阶段 C0：`battle_status.gd` 结算 `skill_effects` 的 `statpct`/`skip`/`heal`；打击读修正攻击防御；禁行动跳过；开战/结束清空；纯变化技可只命中上状态；AI 已有同减益 −40。探针 `probe_battle_status` / `probe_monster_ai` PASS。Boss AI 仍待后续。
 - 2026-12-11 怪物 AI 阶段 B：`battle_ai_context.gd` 集火 + 治疗预订；四性格权重拉开；support 可奶残血友方怪且不重复预订。示范 AI：support/tactical/defensive/aggressive。探针 `probe_monster_ai` PASS。
-- 2026-12-11 怪物 AI 阶段 A：`monster_ai.gd` 效用评分选技能/目标；战术目标按玩家**出战技能**（回复/增益/减益）判定，不用特性；怪物表 `AI类型`；overlay 只执行计划。阶段 C 将优先实装增益/减益状态结算。探针 `probe_monster_ai` PASS。
+- 2026-12-11 怪物 AI 阶段 A：`monster_ai.gd` 效用评分选技能/目标；战术目标按玩家**出战技能**（回复/增益/减益）判定，不用特性；怪物表 `AI类型`；overlay 只执行计划。探针 `probe_monster_ai` PASS。
 - 2026-12-11 怪物技能字段：怪物表新增「行动次数 / 技能 / 冷却除数」；现有怪行动次数=1；导出 `acts`/`skills`/`cd_divisor`；敌方回合按行动次数多次出手，就绪技能可放（不扣 MP），冷却=`ceil(MP/除数)` 且按怪回合倒数。无头 `probe_monster_skills` PASS。填法见 `docs/DATA_EXPORT.md`。
 - 2026-12-11 商店购买：消耗品先数量弹窗（◀数量▶，默认 1，上限=金币可买件数）再二次确认；装备/技能书跳过数量、直接确认买 1。`Game.buy_item(id, count)`。教堂新增「休息」：100 金币回复出战存活成员全部 HP/MP。无头 `probe_shop` / `probe_shop_buy_ui` / `probe_close_x` / `probe_menus` PASS。预览稿 `docs/mockups/shop-qty-popup-preview.html`。
 - 2026-12-11 战斗站位落地：`battle_formation.gd`（特性→槽位 + 溢出递补）；舞台左转 30° 阵列（小队左下 / 怪右上）；角色卡 4→2→3→1 左递补；怪血条 1→2→3→4 上递补与同名 a/b/c/d；野外 1～4 只（地图遇怪池，可混种，抽选细则待验收）；多怪瞄准与逐只敌方回合。探针 `probe_formation` PASS。预览稿保留于 `docs/mockups/`。
@@ -49,13 +50,13 @@
 
 ## 下一步
 
-1. 用 Excel 填正式主线/支线任务与对话（沿用现表结构）
-2. 锻造界面
-3. 高草晃动与纵深细化
-4. 2D 光照、兽人精华 UI
-5. 技能状态效果完整结算
+1. Boss AI（阶段 C 后续，在 C0 状态结算之上）
+2. 用 Excel 填正式主线/支线任务与对话（沿用现表结构）
+3. 锻造界面
+4. 高草晃动与纵深细化
+5. 2D 光照、兽人精华 UI
 6. 商店「开启条件」按剧情标记真正上锁；`enter_map` 进图事件按需挂字段
-7. （低优先）地图传送表 / 固定遇敌表；渐进拆 `menu_screens.gd`
+7. （低优先）地图传送表 / 固定遇敌表；渐进拆 `menu_screens.gd`；战斗状态图标 UI
 
 ## 未解决 / 已知限制（任务骨架批次）
 
@@ -69,7 +70,7 @@
 ## 技术债（有意暂缓）
 
 - `menu_screens.gd`：现有背包/小队/装备/技能/商店 **暂不拆**（低优先）。**新 UI 禁止再堆进该文件**；任务日志等走新脚本 + `menu_screen_open`。开工进度分析必须点名此项。见 `TECH_SPEC.md` §6。
-- 技能状态效果表有数据、战斗未完整结算。
+- 战斗状态已结算；状态图标 UI、Boss AI 权重仍后补。
 - 锻造菜单占位；商店开启条件未锁；Tiled / Excel 地图几何未接通。
 
 ## 已完成（续）

@@ -5,6 +5,7 @@ extends RefCounted
 ## Phase B: personality weights + BattleAiContext (focus fire / heal reserve).
 
 const _GameData = preload("res://scripts/data/game_data.gd")
+const _BattleStatus = preload("res://scripts/combat/battle_status.gd")
 
 ## Debug: last decide() candidate scores (newest first truncated).
 static var last_debug: Array = []
@@ -154,6 +155,7 @@ static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context =
 		for pid2 in Game.battle_living_ids():
 			var ss := _score_attack(foe, str(pid2), ai, true, skill_id, focus)
 			ss += _skill_base_bonus(skill_id, sk, ai)
+			ss += _redundant_status_penalty(skill_id, _BattleStatus.ally_key(str(pid2)))
 			if last_skill == skill_id:
 				ss -= 15
 			ss += rng.randi_range(0, maxi(0, noise_cap))
@@ -265,6 +267,22 @@ static func _skill_base_bonus(skill_id: String, sk: Dictionary, ai: String) -> f
 	if ai == "aggressive" and int(sk.get("atk_percent", 0)) >= 200:
 		bonus += 15.0
 	return bonus
+
+
+## Same debuff already on target → discourage re-applying.
+static func _redundant_status_penalty(skill_id: String, target_key: String) -> float:
+	var pen := 0.0
+	for fx in _GameData.skill_effects_of(skill_id):
+		if typeof(fx) != TYPE_DICTIONARY:
+			continue
+		var eff := str(fx.get("effect", ""))
+		if eff == "statpct":
+			if _BattleStatus.has_effect(target_key, "statpct", str(fx.get("param", ""))):
+				pen -= 40.0
+		elif eff == "skip":
+			if _BattleStatus.has_skip(target_key):
+				pen -= 40.0
+	return pen
 
 
 static func _score_heal_on(

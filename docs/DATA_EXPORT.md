@@ -78,6 +78,22 @@ AI 性格要点（阶段 B）：
 | support | 优先回复（可奶残血友方怪）；避免重复预订同一治疗目标 |
 | defensive | 自己残血偏自保/回复；否则打威胁目标 |
 
+## 技能效果结算（阶段 C0）
+
+`skill_effects.json` 已接入战斗结算（`scripts/combat/battle_status.gd` + `battle_overlay.gd`）：
+
+| effect | 含义 | 战斗行为 |
+|--------|------|----------|
+| `damage` | 伤害倍率行 | 有此行才按伤害结算；纯变化技（如色诱 `atk_percent=0`）可只判命中后上状态 |
+| `statpct` | 属性百分比 | `param=atk\|def`，`value` 可负；叠乘修正攻击/防御；同 effect+param 刷新回合不叠层 |
+| `skip` | 禁止行动 | 持有者跳过该次行动机会后倒数 |
+| `heal` | 治疗 | `param=maxHpPercent` 或 `flat`；无 heal 行则治疗量为 0 |
+
+- 键：`ally:<成员id>` / `foe:<uid>`；开战与结束战斗时 `clear_all`。
+- 持续回合：每个单位「行动机会」结束倒数一次（怪物多行动只倒数一次；被 skip 也倒数）。
+- AI：目标已有同 `statpct`/`skip` 时该技能评分 −40（避免重复挂相同减益）。
+- 探针：`tools/probe_battle_status.gd`。
+
 当前示范填法：品如/世贤=`support`，艾莉/郊狼=`tactical`，石像鬼=`defensive`，其余=`aggressive`。
 
 ## 怪物位置与遇怪率

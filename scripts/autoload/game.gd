@@ -888,6 +888,8 @@ func start_battle(wild: bool = false, monster_id: String = "", fixed_cell: Vecto
 		battle_fixed_map = ""
 		battle_fixed_cell = Vector2i(-1, -1)
 	battle_deploy_snap = deployed.duplicate(true)
+	var _BattleStatus = load("res://scripts/combat/battle_status.gd")
+	_BattleStatus.clear_all()
 	_build_battle_enemies(wild, monster_id)
 	_start_battle_async(wild)
 
@@ -1042,6 +1044,8 @@ func end_battle() -> void:
 	battle_line.clear()
 	battle_enemies.clear()
 	battle_deploy_snap.clear()
+	var _BattleStatus = load("res://scripts/combat/battle_status.gd")
+	_BattleStatus.clear_all()
 	battle_ended.emit()
 
 
