@@ -48,10 +48,18 @@ func _run() -> void:
 		ok = false
 		lines.append("FAIL buy")
 
+	var gold_multi: int = int(g.gold)
+	var potions_multi: int = int(g.item_count("potion"))
+	var buy3: String = g.buy_item("potion", 3)
+	lines.append("buy3=%s gold=%d->%d count=%d->%d" % [buy3, gold_multi, g.gold, potions_multi, g.item_count("potion")])
+	if g.item_count("potion") != potions_multi + 3 or g.gold != gold_multi - 150:
+		ok = false
+		lines.append("FAIL buy count=3")
+
 	var gold1: int = int(g.gold)
 	var sell_msg: String = g.sell_item("potion")
 	lines.append("sell=%s gold=%d->%d" % [sell_msg, gold1, g.gold])
-	if g.gold <= gold1 or g.item_count("potion") != potions0:
+	if g.gold <= gold1 or g.item_count("potion") != potions_multi + 2:
 		ok = false
 		lines.append("FAIL sell")
 
@@ -71,6 +79,51 @@ func _run() -> void:
 	if int(g.member("ray").hp) <= 0:
 		ok = false
 		lines.append("FAIL revive")
+
+	# Church rest: living deployed full HP/MP for rest_gold
+	var rest_cost: int = int(GameData.pastor().get("rest_gold", 100))
+	g.deployed = {"zoro": true, "ray": true, "shadow": true}
+	var z: Dictionary = g.member("zoro")
+	z.hp = 1
+	z.mp = 0
+	g.party.zoro = z
+	var r: Dictionary = g.member("ray")
+	r.hp = 1
+	r.mp = 0
+	g.party.ray = r
+	var gold3: int = int(g.gold)
+	var rest_msg: String = g.church_rest()
+	var z_sheet: Dictionary = g.combat_sheet("zoro")
+	var r_sheet: Dictionary = g.combat_sheet("ray")
+	lines.append(
+		"rest=%s gold=%d->%d zoro=%d/%d ray=%d/%d"
+		% [
+			rest_msg,
+			gold3,
+			g.gold,
+			int(g.member("zoro").hp),
+			int(z_sheet.max_hp),
+			int(g.member("ray").hp),
+			int(r_sheet.max_mp),
+		]
+	)
+	if (
+		g.gold != gold3 - rest_cost
+		or int(g.member("zoro").hp) != int(z_sheet.max_hp)
+		or int(g.member("zoro").mp) != int(z_sheet.max_mp)
+		or int(g.member("ray").hp) != int(r_sheet.max_hp)
+		or int(g.member("ray").mp) != int(r_sheet.max_mp)
+	):
+		ok = false
+		lines.append("FAIL church rest")
+
+	# Rest refuses when cannot afford
+	g.gold = rest_cost - 1
+	var poor: String = g.church_rest()
+	lines.append("rest poor=%s gold=%d" % [poor, g.gold])
+	if g.gold != rest_cost - 1 or poor.find("金币") < 0:
+		ok = false
+		lines.append("FAIL rest afford gate")
 
 	# UiNav grid math
 	var nav = UiNav.new()

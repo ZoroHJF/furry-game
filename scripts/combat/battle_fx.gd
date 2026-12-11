@@ -57,6 +57,9 @@ func play(anim: String, caster: Sprite2D, target_pos: Vector2, target_sprite: Sp
 		home_rot = caster.rotation
 		home_mod = caster.modulate
 	match anim:
+		"basic", "attack":
+			## Normal attack: shorter/faster lunge than skill poses (half distance & duration).
+			await _pose_dash(caster, home, 0.5, 0.5)
 		"teeth":
 			await _pose_dash(caster, home)
 			await _overlay_teeth(target_pos)
@@ -88,6 +91,11 @@ func play(anim: String, caster: Sprite2D, target_pos: Vector2, target_sprite: Sp
 		caster.rotation = home_rot
 		caster.modulate = home_mod
 	clear()
+
+
+func attack_lunge(caster: Sprite2D) -> void:
+	## Basic attack presentation: lean/dash toward foes then snap home.
+	await play_skill_fx("basic", {"caster": caster})
 
 
 func shake(sprite: CanvasItem, strength: float = 8.0, ticks: int = 8) -> void:
@@ -131,13 +139,16 @@ func _blit(tex: Texture2D, pos: Vector2, size: Vector2, rot: float = 0.0, alpha:
 	return s
 
 
-func _pose_dash(caster: Sprite2D, home: Vector2) -> void:
+func _pose_dash(caster: Sprite2D, home: Vector2, dist_scale: float = 1.0, time_scale: float = 1.0) -> void:
 	if caster == null:
-		await get_tree().create_timer(0.45).timeout
+		await get_tree().create_timer(0.45 * time_scale).timeout
 		return
+	var offset := Vector2(54, -26) * dist_scale
+	var out_t := 0.22 * time_scale
+	var back_t := 0.28 * time_scale
 	var tw := create_tween()
-	tw.tween_property(caster, "position", home + Vector2(54, -26), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(caster, "position", home, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(caster, "position", home + offset, out_t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(caster, "position", home, back_t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw.finished
 
 

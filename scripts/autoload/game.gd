@@ -426,13 +426,16 @@ func knows_skill(member_id: String, skill_id: String) -> bool:
 
 
 func learn_skill(member_id: String, skill_id: String) -> bool:
+	## If learned count is still under the battle skill limit (4), new skills auto-equip (出战).
+	## At/above 4 learned skills, new ones stay off until toggled manually.
 	if knows_skill(member_id, skill_id):
 		return false
 	var sk: Dictionary = _GameData.skill_by_id(skill_id)
 	if sk.is_empty():
 		return false
 	var list: Array = learned_of(member_id)
-	list.append({"id": skill_id, "on": false})
+	var auto_on := list.size() < _GameData.skill_limit()
+	list.append({"id": skill_id, "on": auto_on})
 	learned[member_id] = list
 	return true
 
@@ -688,16 +691,21 @@ func sell_catalog() -> Array:
 	return out
 
 
-func buy_item(item_id: String) -> String:
+func buy_item(item_id: String, count: int = 1) -> String:
 	var def: Dictionary = _GameData.item_by_id(item_id)
 	if def.is_empty():
 		return "没有这种商品。"
+	var n := maxi(1, count)
 	var price := int(def.get("price", 0))
-	if gold < price:
+	var total := price * n
+	if gold < total:
 		return "金币不够。"
-	gold -= price
-	add_item(item_id, 1)
-	return "买下了%s。" % str(def.get("name", item_id))
+	gold -= total
+	add_item(item_id, n)
+	var name := str(def.get("name", item_id))
+	if n == 1:
+		return "买下了%s。" % name
+	return "买下了%d个%s。" % [n, name]
 
 
 func sell_item(item_id: String) -> String:
@@ -725,7 +733,31 @@ func revive_member(id: String) -> String:
 	pool.hp = int(sheet.max_hp)
 	pool.mp = int(sheet.max_mp)
 	party[id] = pool
+	party_changed.emit()
 	return "%s复活了。" % str(pool.get("name", id))
+
+
+## Church rest: 100 gold, full HP/MP for living deployed members.
+func church_rest() -> String:
+	var pastor: Dictionary = _GameData.pastor()
+	var cost := int(pastor.get("rest_gold", 100))
+	if gold < cost:
+		return "金币不够。"
+	var healed := 0
+	for id in deployed_ids():
+		if not is_alive(id):
+			continue
+		var pool: Dictionary = member(id)
+		var sheet: Dictionary = combat_sheet(id)
+		pool.hp = int(sheet.max_hp)
+		pool.mp = int(sheet.max_mp)
+		party[id] = pool
+		healed += 1
+	if healed <= 0:
+		return "没有可休息的出战伙伴。"
+	gold -= cost
+	party_changed.emit()
+	return "出战伙伴已恢复体力与魔力。"
 
 
 func open_menu_screen(kind: String) -> void:

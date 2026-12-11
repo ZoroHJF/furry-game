@@ -475,7 +475,11 @@ static func sell_price(price: int) -> int:
 
 
 static func pastor() -> Dictionary:
-	return {"talk": "愿圣光庇护每一位上路的旅人。", "revive_gold": 100}
+	return {
+		"talk": "愿圣光庇护每一位上路的旅人。",
+		"revive_gold": 100,
+		"rest_gold": 100,
+	}
 
 
 static func traits() -> Array:
@@ -680,7 +684,8 @@ static func starting_learned() -> Dictionary:
 		if not out.has(oid):
 			out[oid] = []
 		var list: Array = out[oid]
-		var on := list.is_empty()
+		## Same rule as Game.learn_skill: auto 出战 while under the 4-skill limit.
+		var on := list.size() < skill_limit()
 		list.append({"id": sid, "on": on})
 		out[oid] = list
 	return out

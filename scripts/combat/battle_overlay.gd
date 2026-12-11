@@ -15,7 +15,7 @@ const SCENE_H := 500
 const CARD_AREA_W := 760.0
 const CARD_SLOTS := 4
 const CARD_GAP := 8.0
-const ENEMY_HP_PANEL_W := 268.0
+const ENEMY_HP_PANEL_W := 300.0
 
 enum Mode { COMMAND, SKILL, ITEM, AIM, BUSY, RESULT }
 
@@ -487,13 +487,13 @@ func _rebuild_enemy_hp_rows() -> void:
 		_enemy_hp_box.add_child(row)
 		var nm := Label.new()
 		nm.position = Vector2(0, 0)
-		nm.size = Vector2(78, row_h)
+		nm.size = Vector2(108, row_h)
 		nm.clip_text = true
 		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_Ui.apply_label(nm, 13)
-		nm.text = str(labels[i]) if i < labels.size() else str(e.get("name", "?"))
+		nm.text = str(labels[i]) if i < labels.size() else "Lv%d %s" % [int(e.get("level", 1)), str(e.get("name", "?"))]
 		row.add_child(nm)
-		var bar_x := 82.0
+		var bar_x := 112.0
 		var bar_w := ENEMY_HP_PANEL_W - 20.0 - bar_x - 56.0
 		var bg := ColorRect.new()
 		bg.position = Vector2(bar_x, 6)
@@ -1143,7 +1143,9 @@ func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_an
 			"target_sprite": tgt_spr,
 		})
 	else:
-		await _pause(0.35)
+		## Normal attack: party member lunges forward like skill cast poses.
+		await _fx.attack_lunge(_caster_sprite())
+
 	var blow: Dictionary = _Logic.strike(
 		int(sheet.atk), int(foe.def), int(sheet.crit), int(foe.tough),
 		str(sheet.element), str(foe.get("element", "")),

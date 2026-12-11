@@ -24,7 +24,7 @@ static func build(room_id: String) -> Dictionary:
 			])
 		"church":
 			return _make("church", "教堂", 15, 11, TileIds.COBBLE, 7, 8, 7, 10, [
-				{"x": 7, "y": 3, "visual": "pastor", "line": "需要复活同伴的时候来找我。", "open": "church"},
+				{"x": 7, "y": 3, "visual": "pastor", "line": "需要休息或复活同伴的时候来找我。", "open": "church"},
 			], [])
 		"castle":
 			return _make("castle", "城堡", 17, 12, TileIds.COBBLE, 8, 9, 8, 11, [], [

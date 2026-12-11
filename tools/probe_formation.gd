@@ -33,10 +33,10 @@ func _run() -> void:
 	# overflow def: two defenders + one atk
 	# temporarily set traits via party
 	var labels = Form.display_names_for_enemies([
-		{"name":"史莱姆"},{"name":"史莱姆"},{"name":"牛头人"}
+		{"name":"史莱姆", "level": 1},{"name":"史莱姆", "level": 2},{"name":"牛头人", "level": 5}
 	])
 	print("labels=", labels)
-	if str(labels[0]) != "史莱姆a" or str(labels[1]) != "史莱姆b" or str(labels[2]) != "牛头人":
+	if str(labels[0]) != "Lv1 史莱姆a" or str(labels[1]) != "Lv2 史莱姆b" or str(labels[2]) != "Lv5 牛头人":
 		ok = false; print("FAIL labels")
 	# overflow: 3 attackers — use ids with forced trait by patching party
 	var orig_z = str(g.party.zoro.trait)

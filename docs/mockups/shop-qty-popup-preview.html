@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>商店购买数量弹窗预览</title>
+<style>
+  :root {
+    --gold: #e6c36a;
+    --cream: #f6e7c1;
+    --muted: #c4a882;
+    --panel: #1a120c;
+    --btn: #3e2c1c;
+    --btn-on: #5c4630;
+    --border: #c4a882;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0d0906;
+    color: var(--cream);
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .page { width: 1280px; margin: 0 auto; padding: 16px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: var(--gold); font-weight: 600; }
+  .sub { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.55; }
+
+  .shop {
+    position: relative;
+    width: 1248px;
+    height: 720px;
+    border: 2px solid #8a6a40;
+    border-radius: 8px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #24180f 0%, #1a120c 100%);
+  }
+  .shop-chrome {
+    padding: 28px 36px;
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .shop-chrome h2 { margin: 0 0 12px; color: var(--gold); font-size: 28px; }
+  .fake-row {
+    height: 48px; margin: 8px 0; width: 680px;
+    background: #3e2c1c; border: 2px solid #c4a882; border-radius: 4px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; font-size: 20px;
+  }
+
+  .dim {
+    position: absolute; inset: 0;
+    background: rgba(8, 5, 3, 0.62);
+  }
+
+  .popup {
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 420px;
+    background: rgba(26, 18, 12, 0.96);
+    border: 2px solid var(--gold);
+    border-radius: 6px;
+    padding: 22px 24px 20px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+  }
+  .popup .title {
+    text-align: center;
+    font-size: 24px;
+    color: var(--gold);
+    margin: 0 0 8px;
+    font-weight: 600;
+  }
+  .popup .item {
+    text-align: center;
+    font-size: 18px;
+    color: var(--cream);
+    margin: 0 0 4px;
+  }
+  .popup .meta {
+    text-align: center;
+    font-size: 14px;
+    color: var(--muted);
+    margin: 0 0 20px;
+  }
+
+  .qty-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  .tri {
+    width: 56px; height: 56px;
+    background: var(--btn);
+    border: 2px solid var(--border);
+    border-radius: 4px;
+    color: var(--cream);
+    font-size: 28px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    user-select: none;
+  }
+  .tri:hover { background: var(--btn-on); border-color: var(--gold); color: #fff4d4; }
+  .tri:disabled, .tri[disabled] {
+    opacity: 0.4; cursor: default;
+  }
+  .tri.left::before { content: "◀"; }
+  .tri.right::before { content: "▶"; }
+
+  .qty-box {
+    min-width: 120px;
+    height: 56px;
+    background: #2a1c10;
+    border: 2px solid var(--gold);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--cream);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .actions button {
+    height: 52px;
+    background: var(--btn);
+    border: 2px solid var(--border);
+    border-radius: 4px;
+    color: var(--cream);
+    font-size: 20px;
+    cursor: pointer;
+  }
+  .actions button:hover { background: var(--btn-on); border-color: var(--gold); color: #fff4d4; }
+  .actions button.primary { border-color: var(--gold); }
+
+  .notes {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .panel {
+    background: rgba(36, 24, 16, 0.92);
+    border: 1px solid #6a4a28;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .panel h2 { margin: 0 0 8px; font-size: 15px; color: var(--gold); }
+  .panel code { color: var(--gold); }
+</style>
+</head>
+<body>
+  <div class="page">
+    <h1>商店 · 购买数量弹窗预览（未改游戏代码）</h1>
+    <p class="sub">
+      消耗品购买流程示意：选商品 → <b>本弹窗选数量</b> → 再出二次确认。
+      默认数量 1；◀ / ▶ 调节；下限 1；上限 = 当前金币能买的最大件数（示意单价 50、持有 2000 → 最多 40）。
+      三角为实心 ◀ ▶（落地可用同款或按钮内符号）。
+    </p>
+
+    <div class="shop">
+      <div class="shop-chrome">
+        <h2>药店</h2>
+        <div class="fake-row"><span>回复药水</span><span>50金币</span></div>
+        <div class="fake-row"><span>香水</span><span>80金币</span></div>
+        <div class="fake-row"><span>巧克力</span><span>120金币</span></div>
+      </div>
+      <div class="dim"></div>
+
+      <div class="popup" id="popup">
+        <div class="title">购买数量</div>
+        <div class="item" id="itemName">回复药水</div>
+        <div class="meta" id="meta">单价 50 金币 · 持有 2000 · 小计 <span id="subtotal">50</span></div>
+
+        <div class="qty-row">
+          <button type="button" class="tri left" id="btnMinus" title="减少" aria-label="减少"></button>
+          <div class="qty-box" id="qtyBox">1</div>
+          <button type="button" class="tri right" id="btnPlus" title="增加" aria-label="增加"></button>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="btnCancel">取消</button>
+          <button type="button" class="primary" id="btnOk">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="panel">
+        <h2>结构（按你的描述）</h2>
+        <ul style="margin:0;padding-left:1.2em;">
+          <li>中间：数量数字窗</li>
+          <li>左边：向左三角 ◀（减）</li>
+          <li>右边：向右三角 ▶（加）</li>
+          <li>下方：确认 / 取消</li>
+        </ul>
+        <p style="margin:8px 0 0;color:var(--muted);">标题下附商品名与小计，便于对照金币；若你要更干净可去掉 meta 行。</p>
+      </div>
+      <div class="panel">
+        <h2>确认后流程（落地时）</h2>
+        <ol style="margin:0;padding-left:1.2em;">
+          <li>点确认 → 关闭数量窗</li>
+          <li>弹出二次确认：「购买 N 个××，花费 M 金币？」</li>
+          <li>再确认才扣款入库；装备类跳过数量窗，直接二次确认买 1 件</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const price = 50, gold = 2000;
+    const maxQty = Math.max(1, Math.floor(gold / price));
+    let qty = 1;
+    const qtyBox = document.getElementById("qtyBox");
+    const subtotal = document.getElementById("subtotal");
+    const btnMinus = document.getElementById("btnMinus");
+    const btnPlus = document.getElementById("btnPlus");
+    function refresh() {
+      qtyBox.textContent = String(qty);
+      subtotal.textContent = String(qty * price);
+      btnMinus.disabled = qty <= 1;
+      btnPlus.disabled = qty >= maxQty;
+    }
+    btnMinus.onclick = () => { if (qty > 1) { qty--; refresh(); } };
+    btnPlus.onclick = () => { if (qty < maxQty) { qty++; refresh(); } };
+    document.getElementById("btnCancel").onclick = () => alert("预览：取消，回到商店列表");
+    document.getElementById("btnOk").onclick = () => alert("预览：确认数量 " + qty + " → 接下来弹出二次确认购买");
+    refresh();
+  </script>
+</body>
+</html>

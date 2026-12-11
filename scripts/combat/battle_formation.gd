@@ -109,8 +109,7 @@ static func compact_ids(slot_map: Dictionary, order: Array) -> Array:
 	return out
 
 
-## Same-name display labels: only when a base name appears more than once, append a/b/c/d
-## in encounter order among that name.
+## Display labels: "Lv N  name" (+ a/b/c/d when the same base name appears more than once).
 static func display_names_for_enemies(enemies: Array) -> Array:
 	var counts: Dictionary = {}
 	for e in enemies:
@@ -121,13 +120,14 @@ static func display_names_for_enemies(enemies: Array) -> Array:
 	var letters := ["a", "b", "c", "d"]
 	for e in enemies:
 		var base2 := str(e.get("name", e.get("id", "?")))
-		if int(counts.get(base2, 0)) <= 1:
-			labels.append(base2)
-		else:
+		var lv := int(e.get("level", 1))
+		var bare: String = base2
+		if int(counts.get(base2, 0)) > 1:
 			var i := int(seen.get(base2, 0))
 			seen[base2] = i + 1
 			var suf: String = str(letters[mini(i, letters.size() - 1)])
-			labels.append("%s%s" % [base2, suf])
+			bare = "%s%s" % [base2, suf]
+		labels.append("Lv%d %s" % [lv, bare])
 	return labels
 
 

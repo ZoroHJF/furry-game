@@ -48,6 +48,13 @@ var _shop_icon: TextureRect
 var _shop_icon_bg: ColorRect
 var _shop_detail_title: Label
 var _shop_detail_body: Label
+var _shop_pop: Control
+var _shop_pop_mode: String = "" # qty | confirm
+var _buy_id: String = ""
+var _buy_qty: int = 1
+var _buy_max: int = 1
+var _qty_value_label: Label
+var _qty_meta_label: Label
 
 
 func _ready() -> void:
@@ -113,7 +120,7 @@ func _on_open(kind: String) -> void:
 			_kind = Kind.SHOP
 			_shop_kind = "church"
 			_shop_page = "root"
-			_shop_note = "需要复活同伴的时候来找我。"
+			_shop_note = "需要休息或复活同伴的时候来找我。"
 			_shop_cursor = 0
 			_refresh_shop()
 		_:
@@ -134,6 +141,10 @@ func _clear_host() -> void:
 	_host = null
 	_gear_pop = null
 	_gear_pop_detail = false
+	_shop_pop = null
+	_shop_pop_mode = ""
+	_qty_value_label = null
+	_qty_meta_label = null
 	_shop_icon = null
 	_shop_detail_title = null
 	_shop_detail_body = null
@@ -170,6 +181,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_back()
 		get_viewport().set_input_as_handled()
 		return
+	if _shop_pop != null and is_instance_valid(_shop_pop):
+		if _shop_pop_mode == "qty":
+			if _Nav.pressed_left(event):
+				_adjust_buy_qty(-1)
+				get_viewport().set_input_as_handled()
+				return
+			if _Nav.pressed_right(event):
+				_adjust_buy_qty(1)
+				get_viewport().set_input_as_handled()
+				return
+			if _nav.handle_vertical(event):
+				get_viewport().set_input_as_handled()
+			return
+		# confirm: side-by-side 确认/取消
+		if _nav.handle_horizontal(event):
+			get_viewport().set_input_as_handled()
+		return
 	if _gear_pop != null and is_instance_valid(_gear_pop):
 		if _gear_pop_detail:
 			if _nav.handle_vertical(event):
@@ -202,6 +230,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_back() -> void:
+	if _shop_pop != null and is_instance_valid(_shop_pop):
+		_close_shop_pop()
+		return
+	if _gear_pop != null and is_instance_valid(_gear_pop):
+		_close_gear_pop(_gear_pop_detail and _kind == Kind.GEAR)
+		return
 	if _kind == Kind.BAG and _bag_aim != "":
 		_bag_aim = ""
 		_note.text = ""
@@ -224,9 +258,6 @@ func _on_back() -> void:
 		return
 	if _kind == Kind.SHOP:
 		_close_field()
-		return
-	if _gear_pop != null and is_instance_valid(_gear_pop):
-		_close_gear_pop(_gear_pop_detail and _kind == Kind.GEAR)
 		return
 	_close_to_menu()
 
@@ -398,10 +429,31 @@ func _open_bag() -> void:
 			var label_name := str(row_def.name)
 			if count > 1:
 				label_name += " x%d" % count
-			b2.text = "%s    %d金币" % [label_name, int(row_def.get("price", 0))]
+			## Empty button text; name left / price right via child labels.
+			b2.text = ""
 			b2.custom_minimum_size = Vector2(left_w - 16, 46)
-			b2.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_Ui.apply_button(b2)
+			var name_l := Label.new()
+			name_l.text = label_name
+			name_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			name_l.offset_left = 14
+			name_l.offset_right = -110
+			name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			name_l.clip_text = true
+			name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_Ui.apply_label(name_l, 20)
+			b2.add_child(name_l)
+			var price_l := Label.new()
+			price_l.text = "%d金币" % int(row_def.get("price", 0))
+			price_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			price_l.offset_left = 14
+			price_l.offset_right = -14
+			price_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			price_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			price_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_Ui.apply_label(price_l, 20)
+			b2.add_child(price_l)
 			var k: String = key
 			var act2 := func(): _on_bag_item(k)
 			b2.pressed.connect(act2)
@@ -1137,10 +1189,17 @@ func _learn_book_on(target_id: String) -> void:
 		_skill_note = "没有这本技能书。"
 		_refresh_skills()
 		return
+	## Count before learn: <4 → new skill auto 出战; >=4 → stays off for manual toggle.
+	var before_n := Game.learned_of(target_id).size()
 	if Game.learn_skill(target_id, skill_id):
 		Game.add_item(_skill_aim, -1)
 		var sk: Dictionary = _GameData.skill_by_id(skill_id)
-		_skill_note = "%s学会了%s。" % [Game.member(target_id).name, sk.get("name", skill_id)]
+		var sk_name := str(sk.get("name", skill_id))
+		var who := str(Game.member(target_id).name)
+		if before_n < _GameData.skill_limit():
+			_skill_note = "%s学会了%s，并设为出战。" % [who, sk_name]
+		else:
+			_skill_note = "%s学会了%s。出战技能已满，请到小队里手动调整。" % [who, sk_name]
 		_skill_aim = ""
 	else:
 		_skill_note = "学习失败。"
@@ -1220,7 +1279,7 @@ func _refresh_shop() -> void:
 	_label(bg, "上下选择，列表可滚动。Z 确定；右上角 × 或键盘 X 关闭。", left_x, 600, left_w - 16, 28, 18, Color("c4a882"))
 	var hint := "选择购买、出售或对话。Z 确定；× 离开。"
 	if _shop_kind == "church":
-		hint = "选择复活伙伴或对话。Z 确定；× 离开。" if _shop_page == "root" else "点选要复活的伙伴。Z 确定；× 返回柜台。"
+		hint = "选择复活、休息或对话。Z 确定；× 离开。" if _shop_page == "root" else "点选要复活的伙伴。Z 确定；× 返回柜台。"
 	elif _shop_page == "buy":
 		hint = "上下翻动列表，Z 购买；× 返回柜台。"
 	elif _shop_page == "sell":
@@ -1313,7 +1372,7 @@ func _shop_preview_fallback() -> String:
 	if _shop_note != "":
 		return _shop_note
 	if _shop_kind == "church":
-		return "选择复活伙伴或听听牧师的话。"
+		return "选择复活、休息，或听听牧师的话。"
 	if _shop_page == "buy":
 		return "选择商品查看详情。"
 	if _shop_page == "sell":
@@ -1390,9 +1449,8 @@ func _shop_entries() -> Array:
 			"label": "%s    %d金币" % [def2.name, int(def2.get("price", 0))],
 			"preview": {"kind": "item", "id": buy_id},
 			"act": func():
-				_shop_note = Game.buy_item(buy_id)
 				_shop_cursor = _nav.cursor
-				_refresh_shop()
+				_begin_buy(buy_id)
 		})
 	return out
 
@@ -1401,6 +1459,7 @@ func _church_entries() -> Array:
 	var out: Array = []
 	if _shop_page == "root":
 		_shop_cursor = 0
+		var rest_cost := int(_GameData.pastor().get("rest_gold", 100))
 		out.append({
 			"label": "复活伙伴",
 			"preview": {"kind": "action", "title": "复活", "body": "花费 %d 金币复活倒下的伙伴。" % int(_GameData.pastor().revive_gold)},
@@ -1408,6 +1467,18 @@ func _church_entries() -> Array:
 				_shop_page = "revive"
 				_shop_note = ""
 				_shop_cursor = 0
+				_refresh_shop()
+		})
+		out.append({
+			"label": "休息    %d金币" % rest_cost,
+			"preview": {
+				"kind": "action",
+				"title": "休息",
+				"body": "花费 %d 金币，回复出战小队成员的全部 HP 与 MP。" % rest_cost,
+			},
+			"act": func():
+				_shop_note = Game.church_rest()
+				_shop_cursor = _nav.cursor
 				_refresh_shop()
 		})
 		out.append({
@@ -1451,3 +1522,204 @@ func _shop_talk() -> void:
 	else:
 		_shop_note = "药水都是新鲜的，出门前带一瓶稳当。"
 	_refresh_shop()
+
+
+func _begin_buy(item_id: String) -> void:
+	var def: Dictionary = _GameData.item_by_id(item_id)
+	if def.is_empty():
+		_shop_note = "没有这种商品。"
+		_refresh_shop()
+		return
+	var price := int(def.get("price", 0))
+	if price <= 0:
+		_shop_note = "这件商品无法购买。"
+		_refresh_shop()
+		return
+	if Game.gold < price:
+		_shop_note = "金币不够。"
+		_refresh_shop()
+		return
+	_buy_id = item_id
+	_buy_max = maxi(1, int(floor(float(Game.gold) / float(price))))
+	_buy_qty = 1
+	# Consumables pick quantity first; gear/books go straight to confirm ×1.
+	if str(def.get("cat", "")) == "use":
+		_show_buy_qty_popup()
+	else:
+		_show_buy_confirm_popup()
+
+
+func _close_shop_pop() -> void:
+	if _shop_pop != null and is_instance_valid(_shop_pop):
+		_shop_pop.queue_free()
+	_shop_pop = null
+	_shop_pop_mode = ""
+	_qty_value_label = null
+	_qty_meta_label = null
+	# Restore list navigation under the popup.
+	_refresh_shop()
+
+
+func _adjust_buy_qty(delta: int) -> void:
+	_buy_qty = clampi(_buy_qty + delta, 1, _buy_max)
+	_refresh_qty_popup_labels()
+
+
+func _refresh_qty_popup_labels() -> void:
+	var def: Dictionary = _GameData.item_by_id(_buy_id)
+	var price := int(def.get("price", 0))
+	if _qty_value_label != null and is_instance_valid(_qty_value_label):
+		_qty_value_label.text = str(_buy_qty)
+	if _qty_meta_label != null and is_instance_valid(_qty_meta_label):
+		_qty_meta_label.text = "单价 %d 金币 · 持有 %d · 小计 %d" % [
+			price, Game.gold, price * _buy_qty
+		]
+
+
+func _show_buy_qty_popup() -> void:
+	_close_shop_pop_only()
+	var def: Dictionary = _GameData.item_by_id(_buy_id)
+	var price := int(def.get("price", 0))
+	_shop_pop_mode = "qty"
+	var overlay := Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(overlay)
+	_shop_pop = overlay
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.62)
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_close_shop_pop()
+	)
+	overlay.add_child(dim)
+	var panel := Panel.new()
+	panel.position = Vector2(430, 180)
+	panel.size = Vector2(420, 340)
+	panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.96), Color("e6c36a")))
+	overlay.add_child(panel)
+	_label(panel, "购买数量", 24, 18, 372, 36, 26, Color("e6c36a")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label(panel, str(def.get("name", _buy_id)), 24, 58, 372, 28, 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_qty_meta_label = _label(panel, "", 24, 90, 372, 28, 16, Color("c4a882"))
+	_qty_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var minus := Button.new()
+	minus.text = "◀"
+	minus.focus_mode = Control.FOCUS_NONE
+	minus.position = Vector2(56, 140)
+	minus.size = Vector2(56, 56)
+	_Ui.apply_button(minus)
+	minus.pressed.connect(func(): _adjust_buy_qty(-1))
+	panel.add_child(minus)
+
+	var qty_box := Panel.new()
+	qty_box.position = Vector2(140, 140)
+	qty_box.size = Vector2(140, 56)
+	qty_box.add_theme_stylebox_override("panel", _Ui.panel_style(Color("2a1c10"), Color("e6c36a")))
+	panel.add_child(qty_box)
+	_qty_value_label = _label(qty_box, "1", 0, 8, 140, 40, 28)
+	_qty_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var plus := Button.new()
+	plus.text = "▶"
+	plus.focus_mode = Control.FOCUS_NONE
+	plus.position = Vector2(308, 140)
+	plus.size = Vector2(56, 56)
+	_Ui.apply_button(plus)
+	plus.pressed.connect(func(): _adjust_buy_qty(1))
+	panel.add_child(plus)
+
+	_nav.clear()
+	var cancel := Button.new()
+	cancel.text = "取消"
+	cancel.focus_mode = Control.FOCUS_NONE
+	cancel.position = Vector2(36, 240)
+	cancel.size = Vector2(160, 52)
+	_Ui.apply_button(cancel)
+	cancel.pressed.connect(_close_shop_pop)
+	panel.add_child(cancel)
+	_nav.add(cancel, _close_shop_pop)
+
+	var ok := Button.new()
+	ok.text = "确认"
+	ok.focus_mode = Control.FOCUS_NONE
+	ok.position = Vector2(224, 240)
+	ok.size = Vector2(160, 52)
+	_Ui.apply_button(ok)
+	var to_confirm := func():
+		_show_buy_confirm_popup()
+	ok.pressed.connect(to_confirm)
+	panel.add_child(ok)
+	_nav.add(ok, to_confirm)
+	_nav.set_cursor(1)
+	_refresh_qty_popup_labels()
+	_note.text = "左右调节数量，上下选择确认/取消。Z 确定；× 关闭弹窗。"
+
+
+func _show_buy_confirm_popup() -> void:
+	_close_shop_pop_only()
+	var def: Dictionary = _GameData.item_by_id(_buy_id)
+	var price := int(def.get("price", 0))
+	var total := price * _buy_qty
+	var name := str(def.get("name", _buy_id))
+	_shop_pop_mode = "confirm"
+	var overlay := Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(overlay)
+	_shop_pop = overlay
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.62)
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_close_shop_pop()
+	)
+	overlay.add_child(dim)
+	var panel := Panel.new()
+	panel.position = Vector2(300, 200)
+	panel.size = Vector2(680, 300)
+	panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.96), Color("e6c36a")))
+	overlay.add_child(panel)
+	var ask := "购买 %d 个%s，花费 %d 金币？" % [_buy_qty, name, total]
+	if _buy_qty == 1:
+		ask = "购买 %s，花费 %d 金币？" % [name, total]
+	_label(panel, ask, 40, 48, 600, 80, 26).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(panel, "当前金币 %d" % Game.gold, 40, 130, 600, 28, 20, Color("c4a882"))
+
+	_nav.clear()
+	var yes := Button.new()
+	yes.text = "确认"
+	yes.focus_mode = Control.FOCUS_NONE
+	yes.position = Vector2(60, 190)
+	yes.size = Vector2(180, 52)
+	_Ui.apply_button(yes)
+	var do_buy := func():
+		_shop_note = Game.buy_item(_buy_id, _buy_qty)
+		_close_shop_pop_only()
+		_refresh_shop()
+	yes.pressed.connect(do_buy)
+	panel.add_child(yes)
+	_nav.add(yes, do_buy)
+
+	var no := Button.new()
+	no.text = "取消"
+	no.focus_mode = Control.FOCUS_NONE
+	no.position = Vector2(320, 190)
+	no.size = Vector2(180, 52)
+	_Ui.apply_button(no)
+	no.pressed.connect(_close_shop_pop)
+	panel.add_child(no)
+	_nav.add(no, _close_shop_pop)
+	_nav.set_cursor(0)
+	_note.text = "确认购买？左右选择，Z 确定；× 关闭弹窗。"
+
+
+func _close_shop_pop_only() -> void:
+	if _shop_pop != null and is_instance_valid(_shop_pop):
+		_shop_pop.queue_free()
+	_shop_pop = null
+	_shop_pop_mode = ""
+	_qty_value_label = null
+	_qty_meta_label = null
