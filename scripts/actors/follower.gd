@@ -1,9 +1,12 @@
 extends Node2D
 ## Map follower for a deployed party member (not the leader / player).
+## Pose is driven by FieldWorld trail data; frames via WalkAnimator.
+
+const _WalkAnimator = preload("res://scripts/presentation/walk_animator.gd")
 
 var member_id: String = ""
 var facing: String = "down"
-var _frames: Dictionary = {}
+var _walk = null
 var _sprite: Sprite2D
 var _shadow: Polygon2D
 
@@ -17,68 +20,30 @@ func _ready() -> void:
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.centered = true
 	add_child(_sprite)
+	_walk = _WalkAnimator.new()
+	_walk.bind(_sprite)
 
 
 func setup(id: String) -> void:
 	member_id = id
-	_load_frames()
-	apply_frame(0)
+	if _walk == null:
+		_walk = _WalkAnimator.new()
+		_walk.bind(_sprite)
+	_walk.load_member(member_id)
 
 
 func apply_pose(world_pos: Vector2, face: String, frame: int) -> void:
 	facing = face if face in ["up", "down", "left", "right"] else "down"
 	global_position = world_pos
 	z_index = int(world_pos.y)
-	apply_frame(frame)
+	if _walk:
+		_walk.set_facing(facing)
+		_walk.apply_frame(frame)
 
 
 func apply_frame(index: int) -> void:
-	if _sprite == null:
-		return
-	var list: Array = _frames.get(facing, _frames.get("down", []))
-	if list.is_empty():
-		return
-	var tex: Texture2D = list[clampi(index, 0, list.size() - 1)]
-	_sprite.texture = tex
-	if tex:
-		_sprite.offset = Vector2(0, -tex.get_height() * 0.5 + 8.0)
-
-
-func _load_frames() -> void:
-	var prefix := "zoro"
-	match member_id:
-		"ray":
-			prefix = "ray"
-		"shadow":
-			prefix = "shadow"
-		_:
-			prefix = "zoro"
-	_frames = {
-		"down": [
-			load("res://assets/characters/%s-down.png" % prefix),
-			load("res://assets/characters/%s-down-1.png" % prefix),
-			load("res://assets/characters/%s-down.png" % prefix),
-			load("res://assets/characters/%s-down-3.png" % prefix),
-		],
-		"up": [
-			load("res://assets/characters/%s-up.png" % prefix),
-			load("res://assets/characters/%s-up-1.png" % prefix),
-			load("res://assets/characters/%s-up.png" % prefix),
-			load("res://assets/characters/%s-up-3.png" % prefix),
-		],
-		"right": [
-			load("res://assets/characters/%s-right.png" % prefix),
-			load("res://assets/characters/%s-right-1.png" % prefix),
-			load("res://assets/characters/%s-right.png" % prefix),
-			load("res://assets/characters/%s-right-3.png" % prefix),
-		],
-		"left": [
-			load("res://assets/characters/%s-left.png" % prefix),
-			load("res://assets/characters/%s-left-1.png" % prefix),
-			load("res://assets/characters/%s-left.png" % prefix),
-			load("res://assets/characters/%s-left-3.png" % prefix),
-		],
-	}
+	if _walk:
+		_walk.apply_frame(index)
 
 
 func _rebuild_shadow() -> void:

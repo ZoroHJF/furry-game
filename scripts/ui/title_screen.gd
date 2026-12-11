@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const _Ui = preload("res://scripts/ui/ui_style.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
@@ -65,7 +66,7 @@ func _build() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_cover = TextureRect.new()
-	_cover.texture = load("res://assets/ui/cover.png")
+	_cover.texture = _Art.ui_texture("cover")
 	_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_cover.stretch_mode = TextureRect.STRETCH_SCALE
@@ -86,7 +87,7 @@ func _build() -> void:
 	_spawn_leaves()
 
 	_logo = TextureRect.new()
-	_logo.texture = load("res://assets/ui/title-logo.png")
+	_logo.texture = _Art.ui_texture("title-logo")
 	_logo.position = Vector2(LOGO_X, LOGO_Y)
 	var logo_tex: Texture2D = _logo.texture
 	var logo_h := LOGO_W
@@ -99,8 +100,8 @@ func _build() -> void:
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_logo)
 
-	_style_btn_off = _make_btn_style("res://assets/ui/title-btn.png")
-	_style_btn_on = _make_btn_style("res://assets/ui/title-btn-on.png")
+	_style_btn_off = _make_btn_style(_Art.ui_path("title-btn"))
+	_style_btn_on = _make_btn_style(_Art.ui_path("title-btn-on"))
 
 	_btn_box = Control.new()
 	_btn_box.position = Vector2(BTN_X, BTN_Y)
@@ -158,7 +159,7 @@ func _build() -> void:
 
 func _make_btn_style(path: String) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
-	s.texture = load(path)
+	s.texture = _Art.load_texture(path)
 	s.texture_margin_left = 24
 	s.texture_margin_right = 24
 	s.texture_margin_top = 12
@@ -187,19 +188,14 @@ func _make_title_btn(text: String) -> Button:
 
 
 func _spawn_clouds() -> void:
-	var paths := [
-		"res://assets/ui/title-cloud1.png",
-		"res://assets/ui/title-cloud2.png",
-		"res://assets/ui/title-cloud3.png",
-		"res://assets/ui/title-cloud4.png",
-	]
+	var paths: Array = _Art.title_cloud_paths()
 	## Legacy sizes roughly 210 / 150 / 110 / 180 at y 18/8/42/14.
 	var sizes := [Vector2(210, 100), Vector2(150, 70), Vector2(110, 55), Vector2(180, 85)]
 	var starts := [Vector2(40, 18), Vector2(380, 8), Vector2(720, 42), Vector2(980, 14)]
 	var speeds := [7.0, 11.0, 5.0, 9.0]
 	for i in paths.size():
 		var spr := TextureRect.new()
-		spr.texture = load(paths[i])
+		spr.texture = _Art.load_texture(str(paths[i]))
 		spr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		spr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -211,14 +207,10 @@ func _spawn_clouds() -> void:
 
 
 func _spawn_leaves() -> void:
-	var paths := [
-		"res://assets/ui/title-leaf1.png",
-		"res://assets/ui/title-leaf2.png",
-		"res://assets/ui/title-leaf3.png",
-	]
+	var paths: Array = _Art.title_leaf_paths()
 	for i in 9:
 		var spr := TextureRect.new()
-		spr.texture = load(paths[i % paths.size()])
+		spr.texture = _Art.load_texture(str(paths[i % paths.size()]))
 		spr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		spr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

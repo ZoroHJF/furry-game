@@ -5,6 +5,7 @@ extends RefCounted
 const SAVE_PATH := "user://workstation-save-v1.json"
 const _STORY_PATH := "res://scripts/story/story_state.gd"
 const _QUEST_PATH := "res://scripts/story/quest_runtime.gd"
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 
 
 static func _story():
@@ -110,13 +111,7 @@ static func faces(snap) -> PackedStringArray:
 
 
 static func bust_path(id: String) -> String:
-	match id:
-		"ray":
-			return "res://assets/characters/ray-bust.png"
-		"shadow":
-			return "res://assets/characters/shadow-bust.png"
-		_:
-			return "res://assets/characters/zoro-bust.png"
+	return _Art.bust_path(id)
 
 
 static func capture(field) -> Dictionary:

@@ -1,9 +1,11 @@
 class_name GameData
 extends RefCounted
 ## Runtime data loaded from res://data/export/*.json (Excel → export_tables.ps1).
+## Art path helpers forward to ArtCatalog so asset naming stays out of table logic.
 
 
 const EXPORT_DIR := "res://data/export/"
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 
 static var _ready: bool = false
 static var _rules: Dictionary = {}
@@ -292,16 +294,31 @@ static func monsters_for_zone(map_id: String, zone: String) -> Array:
 	return out
 
 
+static func monsters_for_map_encounter_pool(map_id: String) -> Array:
+	## Wild + all zone spawns on this map (deduped by id). Used to roll 1～4 foes.
+	_ensure()
+	var seen: Dictionary = {}
+	var out: Array = []
+	for mon in monsters_for_map_wild(map_id):
+		var id := str(mon.get("id", ""))
+		if id == "" or seen.has(id):
+			continue
+		seen[id] = true
+		out.append(mon)
+	for id2 in _monsters.keys():
+		var mon2: Dictionary = _monsters[id2]
+		for sp in parse_spawns(str(mon2.get("spawn_text", ""))):
+			if str(sp.get("kind", "")) == "zone" and str(sp.get("map_id", "")) == map_id:
+				var mid := str(mon2.get("id", ""))
+				if mid != "" and not seen.has(mid):
+					seen[mid] = true
+					out.append(mon2)
+				break
+	return out
+
+
 static func monster_art_path(id: String) -> String:
-	for ext in ["png", "jpg", "jpeg", "webp"]:
-		var path := "res://assets/characters/%s.%s" % [id, ext]
-		if ResourceLoader.exists(path) or FileAccess.file_exists(path):
-			return path
-	# Temporary fallback until each monster has its own sprite.
-	var fallback := "res://assets/characters/minotaur.png"
-	if ResourceLoader.exists(fallback) or FileAccess.file_exists(fallback):
-		return fallback
-	return ""
+	return _Art.monster_art_path(id)
 
 
 static func bite() -> Dictionary:
@@ -479,24 +496,15 @@ static func gear_note() -> String:
 
 
 static func icon_path(id: String) -> String:
+	## Skill-book grade is table data; file path convention lives in ArtCatalog.
 	var book: Dictionary = skill_book_by_id(id)
 	if not book.is_empty():
-		var g := clampi(int(book.get("grade", 1)), 1, 4)
-		return "res://assets/icons/skillbook%d.png" % g
-	var path := "res://assets/icons/%s.png" % id
-	if ResourceLoader.exists(path):
-		return path
-	return ""
+		return _Art.skillbook_icon_path(int(book.get("grade", 1)))
+	return _Art.icon_path(id)
 
 
 static func battle_art_path(id: String) -> String:
-	match id:
-		"ray":
-			return "res://assets/characters/ray-battle.png"
-		"shadow":
-			return "res://assets/characters/shadow-battle.png"
-		_:
-			return "res://assets/characters/zoro-battle.png"
+	return _Art.battle_art_path(id)
 
 
 static func map_by_id(id: String) -> Dictionary:

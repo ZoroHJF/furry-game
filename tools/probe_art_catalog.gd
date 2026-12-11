@@ -1,0 +1,131 @@
+extends SceneTree
+## Headless check: ArtCatalog paths resolve; ActorVisual loads walk frames; missing path is null.
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var art = load("res://scripts/presentation/art_catalog.gd")
+	var vis = load("res://scripts/presentation/actor_visual.gd")
+	var gd = load("res://scripts/data/game_data.gd")
+	var save = load("res://scripts/ui/save_system.gd")
+	var tiles = load("res://scripts/maps/tile_ids.gd")
+	var ok := true
+
+	for id in ["zoro", "ray", "shadow"]:
+		var bust: String = art.bust_path(id)
+		if art.load_texture(bust) == null:
+			push_error("missing bust %s -> %s" % [id, bust])
+			ok = false
+		var battle: String = art.battle_art_path(id)
+		if art.load_texture(battle) == null:
+			push_error("missing battle art %s -> %s" % [id, battle])
+			ok = false
+		if save.bust_path(id) != bust:
+			push_error("SaveSystem.bust_path mismatch for %s" % id)
+			ok = false
+		if gd.battle_art_path(id) != battle:
+			push_error("GameData.battle_art_path mismatch for %s" % id)
+			ok = false
+		var frames: Dictionary = vis.load_walk_frames(id)
+		for dir in ["down", "up", "left", "right"]:
+			var list: Array = frames.get(dir, [])
+			if list.size() != 4:
+				push_error("walk frames size for %s %s" % [id, dir])
+				ok = false
+			elif list[0] == null:
+				push_error("walk frame 0 null for %s %s" % [id, dir])
+				ok = false
+
+	var mon: String = art.monster_art_path("minotaur")
+	if art.load_texture(mon) == null:
+		push_error("minotaur art missing")
+		ok = false
+	if gd.monster_art_path("minotaur") != mon:
+		push_error("GameData.monster_art_path mismatch")
+		ok = false
+
+	var icon: String = art.icon_path("potion")
+	if art.load_texture(icon) == null:
+		push_error("potion icon missing")
+		ok = false
+	if gd.icon_path("potion") != icon:
+		push_error("GameData.icon_path potion mismatch")
+		ok = false
+
+	for b in gd.skill_books():
+		if typeof(b) == TYPE_DICTIONARY:
+			var bid := str(b.get("id", ""))
+			var p: String = str(gd.icon_path(bid))
+			if p == "" or art.load_texture(p) == null:
+				push_error("skillbook icon missing for %s" % bid)
+				ok = false
+			break
+
+	for tid in [tiles.GRASS, tiles.WILD, tiles.COBBLE, tiles.DIRT, tiles.WATER, tiles.WOOD]:
+		if tiles.texture(tid) == null:
+			push_error("tile texture missing %d" % tid)
+			ok = false
+
+	for fx in ["jaws-open", "clam", "heart", "spear", "bandaid"]:
+		if art.load_texture(art.fx_path(fx)) == null:
+			push_error("fx missing %s" % fx)
+			ok = false
+
+	if art.load_texture("res://assets/characters/__no_such__.png") != null:
+		push_error("missing path should return null")
+		ok = false
+
+	## M-A UI paths (title / quest book).
+	for uk in ["cover", "title-logo", "title-btn", "title-btn-on", "quest-book"]:
+		if art.ui_texture(uk) == null:
+			push_error("ui texture missing %s" % uk)
+			ok = false
+	if art.title_cloud_paths().size() != 4 or art.title_leaf_paths().size() != 3:
+		push_error("title cloud/leaf path lists wrong size")
+		ok = false
+
+	## H-A map visual ids (no full paths in map data).
+	for bid in ["castle", "church", "house", "house-b", "eastkeep", "well"]:
+		if art.load_texture(art.building_path(bid)) == null:
+			push_error("building visual missing %s" % bid)
+			ok = false
+	for pid in ["tree", "tree2", "bush", "lamp", "shelf", "rack", "townwall"]:
+		var pp: String = art.prop_path(pid) if pid != "townwall" else art.wall_h_path()
+		if art.load_texture(pp) == null:
+			push_error("prop/wall visual missing %s" % pid)
+			ok = false
+	for nid in ["villager-cat", "clerk", "smith", "pastor"]:
+		if art.load_texture(art.npc_sprite_path(nid)) == null:
+			push_error("npc visual missing %s" % nid)
+			ok = false
+	var mon_entry := {"monster_id": "minotaur", "scale_h": 96.0}
+	if art.map_entry_texture(mon_entry) == null:
+		push_error("monster_id map entry failed")
+		ok = false
+	var town = load("res://scripts/maps/town_data.gd")
+	var built: Dictionary = town.build()
+	for b in built.get("buildings", []):
+		if str(b.get("tex", "")).begins_with("res://"):
+			push_error("town building still has full tex path: %s" % str(b))
+			ok = false
+		if str(b.get("visual", "")) == "":
+			push_error("town building missing visual: %s" % str(b))
+			ok = false
+	for p in built.get("props", []):
+		if str(p.get("tex", "")).begins_with("res://"):
+			push_error("town prop still has full tex path")
+			ok = false
+	for n in built.get("npcs", []):
+		if str(n.get("tex", "")).begins_with("res://"):
+			push_error("town npc still has full tex path")
+			ok = false
+
+	if ok:
+		print("PROBE_ART_CATALOG: PASS")
+		quit(0)
+	else:
+		print("PROBE_ART_CATALOG: FAIL")
+		quit(1)

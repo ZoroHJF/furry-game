@@ -32,9 +32,11 @@ func _run() -> void:
 			ok = false
 			lines.append("FAIL icon %s expected %s" % [id, want.get_file()])
 
-	# Tall grass cells
+	# Tall grass via zones
+	var MZ = load("res://scripts/maps/map_zones.gd")
 	var east: Dictionary = East.build()
-	var tall: Dictionary = east.get("tall", {})
+	var zindex: Dictionary = MZ.index_from_zones(east.get("zones", []))
+	var tall: Dictionary = MZ.cells_with_tag(zindex, "高草")
 	lines.append("tall cells=%d" % tall.size())
 	if tall.size() != 16 * 8:
 		ok = false
@@ -42,6 +44,14 @@ func _run() -> void:
 	if not tall.has(Vector2i(24, 32)) or not tall.has(Vector2i(39, 39)):
 		ok = false
 		lines.append("FAIL tall corners")
+	var has_water_placeholder := false
+	for z in east.get("zones", []):
+		if str(z.get("id", "")) == "水面":
+			has_water_placeholder = true
+			break
+	if not has_water_placeholder:
+		ok = false
+		lines.append("FAIL missing 水面 zone placeholder")
 	lines.append("encounter rate=%.2f" % GD.encounter_rate())
 
 	# Battle line with multi deploy

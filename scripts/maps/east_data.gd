@@ -9,6 +9,14 @@ const ROWS := 241
 const TITLE := "加鲁瓦大陆东方"
 const SPAWN := Vector2i(49, 55)
 
+## Terrain / encounter zones. ids must match monster表「位置」里的区域名（如 east 高草）。
+## rects: [x0, y0, x1, y1] 含端点；cells: 零散格 [[x, y], ...]。空区域作占位，便于以后填。
+const ZONES := [
+	{"id": "高草", "rects": [[24, 32, 39, 39]]},
+	{"id": "水面", "rects": [], "cells": []},
+	{"id": "山洞", "rects": [], "cells": []},
+]
+
 
 static func build() -> Dictionary:
 	var ground: Dictionary = {} # Vector2i -> tile id (sparse; missing = WILD)
@@ -16,7 +24,6 @@ static func build() -> Dictionary:
 	var warps: Dictionary = {}
 	var doors: Dictionary = {}
 	var talks: Dictionary = {}
-	var tall: Dictionary = {}
 	var props: Array = []
 	var npcs: Array = []
 	var buildings: Array = []
@@ -59,7 +66,7 @@ static func build() -> Dictionary:
 		"h": 6,
 		"door_x": 49,
 		"door_y": 49,
-		"tex": "res://assets/buildings/eastkeep.png",
+		"visual": "eastkeep",
 		"overhang": 100,
 	}
 	buildings.append(keep)
@@ -68,31 +75,24 @@ static func build() -> Dictionary:
 			solid[Vector2i(x, y)] = true
 			ground[Vector2i(x, y)] = TileIds.COBBLE
 
-	for y in range(32, 40):
-		for x in range(24, 40):
-			var c := Vector2i(x, y)
-			if solid.has(c):
-				continue
-			tall[c] = true
-
 	var decor := [
-		[39, 47, "res://assets/props/tree.png"],
-		[39, 52, "res://assets/props/tree2.png"],
-		[60, 47, "res://assets/props/tree2.png"],
-		[60, 52, "res://assets/props/tree.png"],
-		[49, 39, "res://assets/props/tree.png"],
-		[50, 39, "res://assets/props/tree2.png"],
-		[41, 60, "res://assets/props/bush.png"],
-		[56, 62, "res://assets/props/tree.png"],
-		[47, 64, "res://assets/props/bush.png"],
-		[52, 64, "res://assets/props/tree2.png"],
+		[39, 47, "tree"],
+		[39, 52, "tree2"],
+		[60, 47, "tree2"],
+		[60, 52, "tree"],
+		[49, 39, "tree"],
+		[50, 39, "tree2"],
+		[41, 60, "bush"],
+		[56, 62, "tree"],
+		[47, 64, "bush"],
+		[52, 64, "tree2"],
 	]
 	for d in decor:
 		var c := Vector2i(d[0], d[1])
 		if solid.has(c) or warps.has(c):
 			continue
 		solid[c] = true
-		props.append({"x": d[0], "y": d[1], "tex": d[2]})
+		props.append({"x": d[0], "y": d[1], "visual": d[2]})
 
 	var battles: Dictionary = {}
 	var _GameData = preload("res://scripts/data/game_data.gd")
@@ -106,10 +106,11 @@ static func build() -> Dictionary:
 		solid[cell] = true
 		ground[cell] = TileIds.COBBLE
 		battles[cell] = {"id": mid, "wild": false}
+		## Field sprite resolved later via ArtCatalog.monster_art_path(monster_id).
 		npcs.append({
 			"x": cell.x,
 			"y": cell.y,
-			"tex": _GameData.monster_art_path(mid),
+			"monster_id": mid,
 			"line": "",
 			"scale_h": 96.0,
 		})
@@ -126,7 +127,7 @@ static func build() -> Dictionary:
 		"doors": doors,
 		"talks": talks,
 		"battles": battles,
-		"tall": tall,
+		"zones": ZONES.duplicate(true),
 		"spawn": SPAWN,
 		"cols": COLS,
 		"rows": ROWS,

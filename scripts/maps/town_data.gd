@@ -8,15 +8,16 @@ const COLS := 74
 const ROWS := 54
 const TITLE := "主城"
 
+## visual = ArtCatalog building/prop stem (not a full res:// path).
 const BUILDINGS := [
-	{"id": "castle", "type": "castle", "x": 29, "y": 5, "w": 14, "h": 9, "door_x": 35, "door_y": 13, "tex": "res://assets/buildings/castle.png", "overhang": 120},
-	{"id": "church", "type": "church", "x": 14, "y": 6, "w": 10, "h": 8, "door_x": 18, "door_y": 13, "tex": "res://assets/buildings/church.png", "overhang": 88},
-	{"id": "house1", "type": "house", "x": 14, "y": 20, "w": 8, "h": 5, "door_x": 17, "door_y": 24, "tex": "res://assets/buildings/house.png", "overhang": 32},
-	{"id": "house2", "type": "house", "x": 48, "y": 6, "w": 8, "h": 6, "door_x": 51, "door_y": 11, "tex": "res://assets/buildings/house-b.png", "overhang": 40},
-	{"id": "house3", "type": "house", "x": 48, "y": 18, "w": 8, "h": 6, "door_x": 51, "door_y": 23, "tex": "res://assets/buildings/house-c.png", "overhang": 40},
-	{"id": "shop", "type": "shop", "x": 12, "y": 33, "w": 10, "h": 5, "door_x": 16, "door_y": 37, "tex": "res://assets/buildings/shop.png", "overhang": 56},
-	{"id": "equip", "type": "equip", "x": 47, "y": 32, "w": 9, "h": 5, "door_x": 51, "door_y": 36, "tex": "res://assets/buildings/equip.png", "overhang": 56},
-	{"id": "well", "type": "well", "x": 30, "y": 20, "w": 2, "h": 2, "door_x": 30, "door_y": 21, "tex": "res://assets/props/well.png", "overhang": 52},
+	{"id": "castle", "type": "castle", "x": 29, "y": 5, "w": 14, "h": 9, "door_x": 35, "door_y": 13, "visual": "castle", "overhang": 120},
+	{"id": "church", "type": "church", "x": 14, "y": 6, "w": 10, "h": 8, "door_x": 18, "door_y": 13, "visual": "church", "overhang": 88},
+	{"id": "house1", "type": "house", "x": 14, "y": 20, "w": 8, "h": 5, "door_x": 17, "door_y": 24, "visual": "house", "overhang": 32},
+	{"id": "house2", "type": "house", "x": 48, "y": 6, "w": 8, "h": 6, "door_x": 51, "door_y": 11, "visual": "house-b", "overhang": 40},
+	{"id": "house3", "type": "house", "x": 48, "y": 18, "w": 8, "h": 6, "door_x": 51, "door_y": 23, "visual": "house-c", "overhang": 40},
+	{"id": "shop", "type": "shop", "x": 12, "y": 33, "w": 10, "h": 5, "door_x": 16, "door_y": 37, "visual": "shop", "overhang": 56},
+	{"id": "equip", "type": "equip", "x": 47, "y": 32, "w": 9, "h": 5, "door_x": 51, "door_y": 36, "visual": "equip", "overhang": 56},
+	{"id": "well", "type": "well", "x": 30, "y": 20, "w": 2, "h": 2, "door_x": 30, "door_y": 21, "visual": "well", "overhang": 52},
 ]
 
 const SPAWN := Vector2i(35, 18)
@@ -100,29 +101,29 @@ static func build() -> Dictionary:
 			ground[y][40] = TileIds.DIRT
 
 	var props: Array = [
-		{"x": 6, "y": 6, "tex": "res://assets/props/tree.png"},
-		{"x": 8, "y": 28, "tex": "res://assets/props/tree.png"},
-		{"x": 40, "y": 16, "tex": "res://assets/props/tree.png"},
-		{"x": 58, "y": 10, "tex": "res://assets/props/tree.png"},
-		{"x": 8, "y": 40, "tex": "res://assets/props/tree2.png"},
-		{"x": 62, "y": 38, "tex": "res://assets/props/tree2.png"},
-		{"x": 22, "y": 34, "tex": "res://assets/props/bush.png"},
-		{"x": 40, "y": 30, "tex": "res://assets/props/bush.png"},
-		{"x": 38, "y": 20, "tex": "res://assets/props/lamp.png"},
-		{"x": 52, "y": 28, "tex": "res://assets/props/lamp.png"},
-		{"x": 11, "y": 36, "tex": "res://assets/props/lamp.png"},
-		{"x": 32, "y": 18, "tex": "res://assets/props/barrel.png"},
-		{"x": 22, "y": 18, "tex": "res://assets/props/bench.png"},
-		{"x": 55, "y": 38, "tex": "res://assets/props/bench.png"},
+		{"x": 6, "y": 6, "visual": "tree"},
+		{"x": 8, "y": 28, "visual": "tree"},
+		{"x": 40, "y": 16, "visual": "tree"},
+		{"x": 58, "y": 10, "visual": "tree"},
+		{"x": 8, "y": 40, "visual": "tree2"},
+		{"x": 62, "y": 38, "visual": "tree2"},
+		{"x": 22, "y": 34, "visual": "bush"},
+		{"x": 40, "y": 30, "visual": "bush"},
+		{"x": 38, "y": 20, "visual": "lamp"},
+		{"x": 52, "y": 28, "visual": "lamp"},
+		{"x": 11, "y": 36, "visual": "lamp"},
+		{"x": 32, "y": 18, "visual": "barrel"},
+		{"x": 22, "y": 18, "visual": "bench"},
+		{"x": 55, "y": 38, "visual": "bench"},
 	]
 	for p in props:
 		solid[p.y][p.x] = true
 
 	## Demo quest NPC: interact → event table (offer / turn-in). No dialog_id fallback
 	## so completed/abandoned idle chat uses the plain line below.
-	_add_npc(npcs, solid, talks, 27, 18, "res://assets/characters/villager-cat.png", "今天城里挺安静，井边的水也清。", "demo_cat", "")
-	_add_npc(npcs, solid, talks, 40, 18, "res://assets/characters/villager-rabbit.png", "花园的篱笆刚修过，别踩进去。")
-	_add_npc(npcs, solid, talks, 20, 31, "res://assets/characters/villager-wolf.png", "南门外面有牛头人，带上药水再出去。")
+	_add_npc(npcs, solid, talks, 27, 18, "villager-cat", "今天城里挺安静，井边的水也清。", "demo_cat", "")
+	_add_npc(npcs, solid, talks, 40, 18, "villager-rabbit", "花园的篱笆刚修过，别踩进去。")
+	_add_npc(npcs, solid, talks, 20, 31, "villager-wolf", "南门外面有牛头人，带上药水再出去。")
 
 	return {
 		"id": "town",
@@ -150,7 +151,7 @@ static func _add_npc(
 	talks: Dictionary,
 	x: int,
 	y: int,
-	tex: String,
+	visual: String,
 	line: String,
 	npc_id: String = "",
 	dialog_id: String = ""
@@ -161,7 +162,7 @@ static func _add_npc(
 		talks[cell] = {"npc_id": npc_id, "dialog_id": dialog_id, "line": line}
 	else:
 		talks[cell] = line
-	var npc := {"x": x, "y": y, "tex": tex, "line": line}
+	var npc := {"x": x, "y": y, "visual": visual, "line": line}
 	if npc_id != "":
 		npc["npc_id"] = npc_id
 	if dialog_id != "":

@@ -36,11 +36,13 @@
 |------|------|------------|
 | `east 50, 59` | 定点 | **不生效** |
 | `east` | 该图全图随机 | 实际 = 地图遇怪率 × 怪物遇怪率 |
-| `east 高草` | 该图高草格（以后可加 `水面` 等） | 同上 |
+| `east 高草` | 该图「高草」区域格 | 同上 |
+| `east 水面` | 该图「水面」区域格（区域几何在地图 `zones`） | 同上 |
 
 - 开战：`Game.start_battle(wild, monster_id, fixed_cell)`。
 - 战斗按 `battle_monster_id` 取数值/立绘/掉落；立绘 `assets/characters/{id}.png|jpg|…`，缺则回退牛头人图。
 - 定点清除：`cleared_fixed["map:x,y"]`；东图原牛头人格兼容 `minotaur_alive`。
+- **区域几何**：地图 `*_data.gd` 的 `zones`（`id` + `rects`/`cells`），由 `MapZones` 展开；区域名须与怪物表一致。东图已有 `高草`，`水面`/`山洞` 为空占位。地图表 `note` 不做遇怪依据。
 
 ## 5. 菜单关闭与装备 UI
 
@@ -91,4 +93,13 @@
 D:\Program Files\Godot_v4.7.2-stable_win64_console.exe --headless --path D:\WorkStation\furry --script res://tools/probe_*.gd
 ```
 
-常用：`probe_spawns`、`probe_growth`、`probe_menus`、`probe_close_x`、`probe_gear_popup`、`probe_gear_info_text`、`probe_shop`、`probe_battle_ext`、`probe_follow`、`probe_quest_data`、`probe_quest_save`、`probe_event_once`、`probe_dialog_branch`、`probe_quest_ui`、`probe_quest_flow`。
+常用：`probe_spawns`、`probe_growth`、`probe_menus`、`probe_close_x`、`probe_gear_popup`、`probe_gear_info_text`、`probe_shop`、`probe_battle_ext`、`probe_follow`、`probe_quest_data`、`probe_quest_save`、`probe_event_once`、`probe_dialog_branch`、`probe_quest_ui`、`probe_quest_flow`、`probe_art_catalog`。
+
+## 9. 表现层 / 美术路径
+
+- 资源路径约定集中在 `scripts/presentation/art_catalog.gd`；角色帧与半身像裁切在 `actor_visual.gd`。
+- 地图建筑/道具/NPC 用 `visual` id（或固定怪 `monster_id`），**不要**在 `*_data.gd` 写完整 `res://assets/...`；由 `field_world` → `ArtCatalog.map_entry_*` 解析。
+- 换画风：优先替换 `assets/` 并按需改 ArtCatalog；不要把贴图路径写回 `CombatLogic` / 剧情 runtime / 角色移动核心。
+- 详规：`docs/PRESENTATION_LAYER.md`；风险审查：`docs/ART_SWAP_RISK_REPORT.md`。
+- 行走表现：`scripts/presentation/walk_animator.gd`；战斗表现契约：`BattleFx.play_skill_fx` / `hit_react`（数值仍在 overlay + CombatLogic）。
+- 探针：`probe_art_catalog`、`probe_map_visuals`、`probe_walk_animator`、`probe_map_zones`。

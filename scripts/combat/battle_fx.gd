@@ -1,6 +1,13 @@
 extends Node
-## Skill FX player. Settlement happens after play() returns.
-## Duration matches legacy ~3s flow (caster pose + target overlay).
+## Skill FX player (presentation only).
+##
+## Contract for battle_overlay (H-B):
+##   await play_skill_fx(anim, ctx)  — finishes when FX is done; does NOT compute damage.
+##   await hit_react(target)         — optional flinch after a hit lands.
+## ctx keys: caster (CanvasItem/Node2D), target_pos (Vector2), target_sprite (CanvasItem).
+## Missing FX textures degrade to timed pauses; combat still settles.
+
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 
 const DURATION := 2.4
 
@@ -23,7 +30,20 @@ func clear() -> void:
 		c.queue_free()
 
 
+func play_skill_fx(anim: String, ctx: Dictionary = {}) -> void:
+	## Preferred battle presentation entry. Overlay should call this, not play().
+	var caster = ctx.get("caster", null)
+	var target_pos: Vector2 = ctx.get("target_pos", Vector2.ZERO)
+	var target_sprite = ctx.get("target_sprite", null)
+	await play(anim, caster as Sprite2D, target_pos, target_sprite as Sprite2D)
+
+
+func hit_react(target: CanvasItem, strength: float = 8.0, ticks: int = 8) -> void:
+	await shake(target, strength, ticks)
+
+
 func play(anim: String, caster: Sprite2D, target_pos: Vector2, target_sprite: Sprite2D = null) -> void:
+	## Low-level FX; prefer play_skill_fx from battle orchestration.
 	## target_sprite used for spin / bandage body FX; target_pos is impact point.
 	if _stage == null or anim == "" or anim == "hit":
 		await get_tree().create_timer(0.2).timeout
@@ -89,11 +109,13 @@ func shake(sprite: CanvasItem, strength: float = 8.0, ticks: int = 8) -> void:
 	sprite.modulate.a = 1.0
 
 
-func _tex(path: String) -> Texture2D:
-	return load(path)
+func _tex(fx_key: String) -> Texture2D:
+	return _Art.load_texture(_Art.fx_path(fx_key))
 
 
 func _blit(tex: Texture2D, pos: Vector2, size: Vector2, rot: float = 0.0, alpha: float = 1.0, flip_x: bool = false) -> Sprite2D:
+	if tex == null:
+		return null
 	var s := Sprite2D.new()
 	s.texture = tex
 	s.centered = true
@@ -101,11 +123,10 @@ func _blit(tex: Texture2D, pos: Vector2, size: Vector2, rot: float = 0.0, alpha:
 	s.position = pos
 	s.rotation = rot
 	s.modulate = Color(1, 1, 1, alpha)
-	if tex:
-		s.scale = Vector2(
-			(size.x / float(tex.get_width())) * (-1.0 if flip_x else 1.0),
-			size.y / float(tex.get_height())
-		)
+	s.scale = Vector2(
+		(size.x / float(tex.get_width())) * (-1.0 if flip_x else 1.0),
+		size.y / float(tex.get_height())
+	)
 	_layer.add_child(s)
 	return s
 
@@ -142,10 +163,17 @@ func _pose_lean(caster: Sprite2D, home: Vector2) -> void:
 	await tw.finished
 
 
+func _miss_fx(sec: float = 0.45) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
 func _overlay_teeth(at: Vector2) -> void:
-	var open_tex := _tex("res://assets/fx/jaws-open.png")
-	var shut_tex := _tex("res://assets/fx/jaws-shut.png")
+	var open_tex := _tex("jaws-open")
+	var shut_tex := _tex("jaws-shut")
 	var s := _blit(open_tex, at, Vector2(240, 240), 0, 0.0)
+	if s == null:
+		await _miss_fx(1.9)
+		return
 	var tw := create_tween()
 	tw.tween_property(s, "modulate:a", 1.0, 0.12)
 	await tw.finished
@@ -163,8 +191,11 @@ func _overlay_teeth(at: Vector2) -> void:
 
 
 func _overlay_clam(at: Vector2) -> void:
-	var tex := _tex("res://assets/fx/clam.png")
+	var tex := _tex("clam")
 	var s := _blit(tex, at + Vector2(0, -360), Vector2(250, 240), -0.4, 0.0)
+	if s == null:
+		await _miss_fx(1.5)
+		return
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(s, "modulate:a", 1.0, 0.1)
@@ -182,8 +213,11 @@ func _overlay_clam(at: Vector2) -> void:
 
 
 func _overlay_heart(from: Vector2, to: Vector2) -> void:
-	var tex := _tex("res://assets/fx/heart.png")
+	var tex := _tex("heart")
 	var s := _blit(tex, from, Vector2(96, 88), 0, 1.0)
+	if s == null:
+		await _miss_fx(1.6)
+		return
 	var tw := create_tween()
 	tw.tween_method(func(p: float):
 		s.position = from.lerp(to, p) + Vector2(0, -sin(p * PI) * 72.0)
@@ -201,11 +235,14 @@ func _overlay_heart(from: Vector2, to: Vector2) -> void:
 
 
 func _overlay_water(from: Vector2, to: Vector2) -> void:
-	var jet := _tex("res://assets/fx/water-jet.png")
-	var splash := _tex("res://assets/fx/water-splash.png")
+	var jet := _tex("water-jet")
+	var splash := _tex("water-splash")
 	var ang := (to - from).angle()
 	var dist := from.distance_to(to)
 	var s := _blit(jet, from, Vector2(40, 56), ang, 0.0, true)
+	if s == null:
+		await _miss_fx(1.4)
+		return
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(s, "modulate:a", 1.0, 0.08)
@@ -218,6 +255,9 @@ func _overlay_water(from: Vector2, to: Vector2) -> void:
 	await tw.finished
 	s.queue_free()
 	var sp := _blit(splash, to, Vector2(180, 150), 0, 0.0)
+	if sp == null:
+		await _miss_fx(0.5)
+		return
 	var tw2 := create_tween()
 	tw2.set_parallel(true)
 	tw2.tween_property(sp, "modulate:a", 1.0, 0.1)
@@ -248,9 +288,12 @@ func _overlay_spin(caster: Sprite2D, home: Vector2, to: Vector2) -> void:
 
 
 func _overlay_rope(at: Vector2) -> void:
-	var tex := _tex("res://assets/fx/rope.png")
+	var tex := _tex("rope")
 	var a := _blit(tex, at + Vector2(0, 8), Vector2(120, 90), 0, 0.0)
 	var b := _blit(tex, at + Vector2(0, 40), Vector2(100, 70), 0, 0.0)
+	if a == null or b == null:
+		await _miss_fx(1.4)
+		return
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(a, "modulate:a", 1.0, 0.15)
@@ -269,10 +312,13 @@ func _overlay_rope(at: Vector2) -> void:
 
 
 func _overlay_egg(caster: Sprite2D, home: Vector2, at: Vector2) -> void:
-	var egg := _tex("res://assets/fx/egg.png")
-	var hand := _tex("res://assets/fx/hand.png")
-	var crush := _tex("res://assets/fx/egg-crush.png")
+	var egg := _tex("egg")
+	var hand := _tex("hand")
+	var crush := _tex("egg-crush")
 	var e := _blit(egg, at + Vector2(0, -240), Vector2(78, 100), 0.5, 0.0)
+	if e == null:
+		await _miss_fx(1.6)
+		return
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(e, "modulate:a", 1.0, 0.08)
@@ -280,48 +326,56 @@ func _overlay_egg(caster: Sprite2D, home: Vector2, at: Vector2) -> void:
 	tw.tween_property(e, "rotation", 0.0, 0.5)
 	await tw.finished
 	var h := _blit(hand, at + Vector2(80, -40), Vector2(110, 110), 0, 0.0)
-	var tw2 := create_tween()
-	tw2.set_parallel(true)
-	tw2.tween_property(h, "modulate:a", 1.0, 0.1)
-	tw2.tween_property(h, "position", at + Vector2(10, -10), 0.25)
-	await tw2.finished
+	if h != null:
+		var tw2 := create_tween()
+		tw2.set_parallel(true)
+		tw2.tween_property(h, "modulate:a", 1.0, 0.1)
+		tw2.tween_property(h, "position", at + Vector2(10, -10), 0.25)
+		await tw2.finished
 	if caster != null and is_instance_valid(caster):
 		var shake_tw := create_tween()
 		shake_tw.tween_property(caster, "position:y", home.y - 14, 0.12)
 		shake_tw.tween_property(caster, "position:y", home.y, 0.16)
 		await shake_tw.finished
-	e.texture = crush
+	if crush:
+		e.texture = crush
 	await get_tree().create_timer(0.55).timeout
 	var fade := create_tween()
 	fade.set_parallel(true)
 	fade.tween_property(e, "modulate:a", 0.0, 0.25)
-	fade.tween_property(h, "modulate:a", 0.0, 0.25)
+	if h != null:
+		fade.tween_property(h, "modulate:a", 0.0, 0.25)
 	await fade.finished
 
 
 func _spear_combo(caster: Sprite2D, home: Vector2, at: Vector2) -> void:
-	var tex := _tex("res://assets/fx/spear.png")
+	var tex := _tex("spear")
 	var s := _blit(tex, at + Vector2(0, 160), Vector2(80, 280), 0, 0.0)
 	var tw := create_tween()
 	tw.set_parallel(true)
 	if caster != null and is_instance_valid(caster):
 		tw.tween_property(caster, "position", home + Vector2(54, -26), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(s, "modulate:a", 1.0, 0.08)
-	tw.tween_property(s, "position", at + Vector2(0, -40), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if s != null:
+		tw.tween_property(s, "modulate:a", 1.0, 0.08)
+		tw.tween_property(s, "position", at + Vector2(0, -40), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await tw.finished
 	if caster != null and is_instance_valid(caster):
 		var back := create_tween()
 		back.tween_property(caster, "position", home, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		await back.finished
 	await get_tree().create_timer(0.45).timeout
-	var fade := create_tween()
-	fade.tween_property(s, "modulate:a", 0.0, 0.2)
-	await fade.finished
+	if s != null:
+		var fade := create_tween()
+		fade.tween_property(s, "modulate:a", 0.0, 0.2)
+		await fade.finished
 
 
 func _overlay_bandage(at: Vector2) -> void:
-	var tex := _tex("res://assets/fx/bandaid.png")
+	var tex := _tex("bandaid")
 	var s := _blit(tex, at + Vector2(0, -80), Vector2(120, 70), -0.3, 0.0)
+	if s == null:
+		await _miss_fx(0.7)
+		return
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(s, "modulate:a", 1.0, 0.08)

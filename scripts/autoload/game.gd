@@ -40,7 +40,8 @@ var gear_bag: Dictionary = {} # gear_id -> count
 var gear_sets: Dictionary = {} # member_id -> slot -> gear_id
 var battle_line: Array = [] # member ids frozen at battle start
 var battle_deploy_snap: Dictionary = {}
-var battle_monster_id: String = ""
+var battle_monster_id: String = "" ## First foe id (compat / quest hooks)
+var battle_enemies: Array = [] ## [{uid,id,name,hp,max_hp,slot, atk,def,...}]
 var battle_fixed_map: String = ""
 var battle_fixed_cell: Vector2i = Vector2i(-1, -1)
 ## Story / quest runtime (Excel-driven; see docs/TECH_SPEC.md §8).
@@ -855,7 +856,84 @@ func start_battle(wild: bool = false, monster_id: String = "", fixed_cell: Vecto
 		battle_fixed_map = ""
 		battle_fixed_cell = Vector2i(-1, -1)
 	battle_deploy_snap = deployed.duplicate(true)
+	_build_battle_enemies(wild, monster_id)
 	_start_battle_async(wild)
+
+
+func _build_battle_enemies(wild: bool, trigger_id: String) -> void:
+	## Wild: 1～4 from map encounter pool (may mix). Fixed / non-wild: single foe for now.
+	battle_enemies.clear()
+	var ids: Array = []
+	if wild:
+		var pool: Array = _GameData.monsters_for_map_encounter_pool(map_id)
+		var pool_ids: Array = []
+		for m in pool:
+			pool_ids.append(str(m.get("id", "")))
+		if pool_ids.is_empty():
+			pool_ids.append(trigger_id)
+		var count := randi_range(1, 4)
+		ids.append(trigger_id)
+		while ids.size() < count:
+			ids.append(str(pool_ids[randi() % pool_ids.size()]))
+	else:
+		ids.append(trigger_id)
+	var uid := 0
+	for i in ids.size():
+		var mid := str(ids[i])
+		var mon: Dictionary = _GameData.monster_by_id(mid)
+		if mon.is_empty():
+			mon = _GameData.monster_by_id("minotaur")
+			mid = "minotaur"
+		uid += 1
+		var max_hp := int(mon.get("max_hp", 1))
+		battle_enemies.append({
+			"uid": "e%d" % uid,
+			"id": mid,
+			"name": str(mon.get("name", mid)),
+			"hp": max_hp,
+			"max_hp": max_hp,
+			"slot": i + 1,
+			"level": int(mon.get("level", 1)),
+			"atk": int(mon.get("atk", 1)),
+			"def": int(mon.get("def", 0)),
+			"crit": int(mon.get("crit", 0)),
+			"tough": int(mon.get("tough", 0)),
+			"hit": int(mon.get("hit", 0)),
+			"dodge": int(mon.get("dodge", 0)),
+			"element": str(mon.get("element", "")),
+			"gold": int(mon.get("gold", 0)),
+			"exp": int(mon.get("exp", 0)),
+			"drop_item": str(mon.get("drop_item", "")),
+			"drop_rate": int(mon.get("drop_rate", 0)),
+			"drop_count": int(mon.get("drop_count", 1)),
+			"rank": int(mon.get("rank", 1)),
+		})
+	if battle_enemies.size() > 0:
+		battle_monster_id = str(battle_enemies[0].get("id", trigger_id))
+
+
+func living_battle_enemies() -> Array:
+	var out: Array = []
+	for e in battle_enemies:
+		if int(e.get("hp", 0)) > 0:
+			out.append(e)
+	return out
+
+
+func battle_enemy_by_uid(uid: String) -> Dictionary:
+	for e in battle_enemies:
+		if str(e.get("uid", "")) == uid:
+			return e
+	return {}
+
+
+func set_battle_enemy_hp(uid: String, hp: int) -> void:
+	for i in battle_enemies.size():
+		var e: Dictionary = battle_enemies[i]
+		if str(e.get("uid", "")) == uid:
+			e.hp = maxi(0, hp)
+			battle_enemies[i] = e
+			return
 
 
 func _start_battle_async(wild: bool) -> void:
@@ -877,6 +955,7 @@ func end_battle() -> void:
 		return
 	in_battle = false
 	battle_line.clear()
+	battle_enemies.clear()
 	battle_deploy_snap.clear()
 	battle_ended.emit()
 

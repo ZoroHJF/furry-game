@@ -1,5 +1,8 @@
 extends CharacterBody2D
 ## Grid-locked walker. Z = interact / advance dialog.
+## Walk presentation is WalkAnimator — movement never reads texture size for collision.
+
+const _WalkAnimator = preload("res://scripts/presentation/walk_animator.gd")
 
 @onready var sprite: Sprite2D = $Sprite
 @onready var shadow: Polygon2D = $Shadow
@@ -12,15 +15,21 @@ var moving: bool = false
 var move_t: float = 0.0
 var from_pos: Vector2 = Vector2.ZERO
 var to_pos: Vector2 = Vector2.ZERO
-var walk_t: float = 0.0
 var leader_id: String = "zoro"
-var _frames: Dictionary = {}
+var _walk = null
+
+
+## Compat for followers syncing to leader cycle (read-only presentation clock).
+var walk_t: float:
+	get:
+		return _walk.walk_t if _walk != null else 0.0
 
 
 func _ready() -> void:
-	_load_frames(leader_id)
+	_walk = _WalkAnimator.new()
+	_walk.bind(sprite)
+	_walk.load_member(leader_id)
 	_rebuild_shadow()
-	_apply_frame(0)
 
 
 func setup(field_world: Node, spawn: Vector2i, face: String = "down") -> void:
@@ -34,17 +43,27 @@ func setup(field_world: Node, spawn: Vector2i, face: String = "down") -> void:
 	global_position = Game.cell_to_world(spawn)
 	z_index = int(global_position.y)
 	_snap_camera()
-	_apply_frame(0)
+	if _walk:
+		_walk.set_facing(facing)
+		_walk.apply_idle()
 
 
 func set_leader(id: String) -> void:
 	## First deployed member stands on the player cell with their own walk frames.
 	var next := id if id != "" else "zoro"
-	if next == leader_id and not _frames.is_empty():
+	if next == leader_id and _walk != null and not _walk.frames.is_empty():
 		return
 	leader_id = next
-	_load_frames(leader_id)
-	_apply_frame(0)
+	if _walk:
+		_walk.load_member(leader_id)
+		_walk.set_facing(facing)
+
+
+func walk_frame() -> int:
+	## Presentation frame for followers; 0 when idle.
+	if _walk == null or not moving:
+		return 0
+	return _walk.current_frame(Game.WALK_FRAME_SEC)
 
 
 func _snap_camera() -> void:
@@ -74,9 +93,8 @@ func _physics_process(delta: float) -> void:
 
 	if moving:
 		move_t += delta / Game.STEP_SEC
-		walk_t += delta
-		var frame := int(walk_t / Game.WALK_FRAME_SEC) % 4
-		_apply_frame(frame)
+		if _walk:
+			_walk.tick(delta, Game.WALK_FRAME_SEC)
 		if move_t >= 1.0:
 			move_t = 1.0
 			moving = false
@@ -89,7 +107,8 @@ func _physics_process(delta: float) -> void:
 				world.on_player_step_finished(from_cell, facing)
 			if world and world.has_method("on_player_cell"):
 				world.on_player_cell(cell)
-			_apply_frame(0)
+			if _walk:
+				_walk.apply_idle()
 		else:
 			global_position = from_pos.lerp(to_pos, move_t)
 		z_index = int(global_position.y)
@@ -97,12 +116,14 @@ func _physics_process(delta: float) -> void:
 
 	var dir := _desired_dir()
 	if dir == Vector2i.ZERO:
-		_apply_frame(0)
+		if _walk:
+			_walk.apply_idle()
 		return
 	_face_from_dir(dir)
 	var next := cell + dir
 	if world and world.has_method("is_solid") and world.is_solid(next):
-		_apply_frame(0)
+		if _walk:
+			_walk.apply_idle()
 		return
 	_begin_move(next)
 
@@ -128,61 +149,18 @@ func _face_from_dir(dir: Vector2i) -> void:
 		facing = "left"
 	elif dir.x > 0:
 		facing = "right"
+	if _walk:
+		_walk.set_facing(facing)
 
 
 func _begin_move(next: Vector2i) -> void:
 	moving = true
 	move_t = 0.0
-	walk_t = 0.0
+	if _walk:
+		_walk.reset_cycle()
 	from_pos = Game.cell_to_world(cell)
 	to_pos = Game.cell_to_world(next)
 	set_meta("next_cell", next)
-
-
-func _load_frames(member_id: String = "zoro") -> void:
-	var prefix := "zoro"
-	match member_id:
-		"ray":
-			prefix = "ray"
-		"shadow":
-			prefix = "shadow"
-		_:
-			prefix = "zoro"
-	_frames = {
-		"down": [
-			load("res://assets/characters/%s-down.png" % prefix),
-			load("res://assets/characters/%s-down-1.png" % prefix),
-			load("res://assets/characters/%s-down.png" % prefix),
-			load("res://assets/characters/%s-down-3.png" % prefix),
-		],
-		"up": [
-			load("res://assets/characters/%s-up.png" % prefix),
-			load("res://assets/characters/%s-up-1.png" % prefix),
-			load("res://assets/characters/%s-up.png" % prefix),
-			load("res://assets/characters/%s-up-3.png" % prefix),
-		],
-		"right": [
-			load("res://assets/characters/%s-right.png" % prefix),
-			load("res://assets/characters/%s-right-1.png" % prefix),
-			load("res://assets/characters/%s-right.png" % prefix),
-			load("res://assets/characters/%s-right-3.png" % prefix),
-		],
-		"left": [
-			load("res://assets/characters/%s-left.png" % prefix),
-			load("res://assets/characters/%s-left-1.png" % prefix),
-			load("res://assets/characters/%s-left.png" % prefix),
-			load("res://assets/characters/%s-left-3.png" % prefix),
-		],
-	}
-
-
-func _apply_frame(index: int) -> void:
-	var list: Array = _frames.get(facing, _frames["down"])
-	var tex: Texture2D = list[clampi(index, 0, list.size() - 1)]
-	sprite.texture = tex
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if tex:
-		sprite.offset = Vector2(0, -tex.get_height() * 0.5 + 8.0)
 
 
 func _rebuild_shadow() -> void:

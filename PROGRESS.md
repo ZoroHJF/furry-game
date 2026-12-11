@@ -8,6 +8,12 @@
 
 ## 已完成
 
+- 2026-12-11 战斗站位落地：`battle_formation.gd`（特性→槽位 + 溢出递补）；舞台左转 30° 阵列（小队左下 / 怪右上）；角色卡 4→2→3→1 左递补；怪血条 1→2→3→4 上递补与同名 a/b/c/d；野外 1～4 只（地图遇怪池，可混种，抽选细则待验收）；多怪瞄准与逐只敌方回合。探针 `probe_formation` PASS。预览稿保留于 `docs/mockups/`。
+- 2026-12-11 地图区域 `zones`：`east_data` 用 `高草` 矩形 + 空占位 `水面`/`山洞`；`MapZones` 展开；`field_world` 按标签遇怪，高草表现仍用「高草」格。兼容旧 `tall{}`。探针 `probe_map_zones` / `probe_battle_ext` / `probe_spawns`。
+- 2026-12-11 M-A + H-B：标题/任务书 UI 进 `ArtCatalog.ui_*`；`WalkAnimator` 接管行走帧时序（player/follower）；战斗 overlay 改用 `play_skill_fx`/`hit_react` 契约。探针 `probe_walk_animator` / `art_catalog` / `follow` / `battle_fx` / `battle_ext` / `menus` / `quest_hud_fix` PASS。
+- 2026-12-11 H-A 落地：地图 `town/east/room_data` 改为 `visual` / `monster_id`，去掉完整 `res://assets` 路径；`ArtCatalog` 增 building/prop/npc/wall/`map_entry_*`；`field_world` 生成与城墙经 Catalog。无头 `probe_map_visuals` / `probe_art_catalog` / `spawns` / `follow` PASS。
+- 2026-12-11 独立审查《美术替换风险报告》：`docs/ART_SWAP_RISK_REPORT.md`。结论：同名换包+保持 32 格下核心公式/剧情可不动；Catalog 并非唯一入口（地图 tex/标题/城墙仍硬编码）；无 AnimationPlayer、碰撞不依赖贴图尺寸；换动画技术与改格宽为高风险。建议先约定不改 TILE，再逐步 visual id / UI 路径收口。
+- 2026-12-11 表现层最小必要解耦：新增 `ArtCatalog` / `ActorVisual`；行走图、半身像、战斗立绘、怪物图、图标、地砖、FX 路径集中管理；`GameData`/`SaveSystem` 路径 API 薄转发；FX 缺图安全降级；prop 支持 `scale_h`。地图 `tex` 内嵌与 `menu_screens` 拆分仍暂缓。文档 `docs/PRESENTATION_LAYER.md`。无头 `probe_art_catalog` / `follow` / `spawns` / `battle_fx` / `battle_ext` / `menus` / `quest_flow` PASS。未做编辑器内实机点操。
 - 2026-12-10 接取流程调整：先与 NPC 走完任务介绍对话，对话结束后才弹「是否接取任务【名】」；确认后接取并记开场目标完成。示范：对话→确认→凑药水→回 NPC 交任务领奖。
 - 2026-12-10 任务系统修正：接取二次确认；书本 icon 抠透明底；任务界面透明度对齐背包；放弃后可再接；奖励数量字加大；示范须回 NPC 交任务。动作 `offer_quest:id`。无头 `probe_quest_flow` PASS。
 - 2026-12-10 任务 UI 修正 + 界面 v3 落地：`quest_hud` 用 `Button.icon` 直载书本图（修右侧格子布遮挡）；接取自动钉选；引导栏目标带 `(当前/需要)` 如 `(3/4)`。任务界面按确认预览重做：左列表+★追踪（≤2）/ 右详情目标进度+奖励（金币/经验/道具图标可点说明）；仅右上 × 关闭；放弃在右下并二次确认。Excel 任务表增 `奖励金币/经验/道具`，完成时发奖。无头 `probe_quest_hud_fix` / `probe_quest_ui` PASS。预览：`docs/quest-screen-preview.html`。

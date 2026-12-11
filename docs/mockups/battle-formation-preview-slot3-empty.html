@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>战斗站位效果图 v8b（3号位空 · 递补）</title>
+<style>
+  :root {
+    --gold: #e6c36a;
+    --cream: #f6e7c1;
+    --muted: #c4a882;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0d0906;
+    color: var(--cream);
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .page { width: 1280px; margin: 0 auto; padding: 12px 16px 20px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: var(--gold); font-weight: 600; }
+  .sub { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .frame {
+    width: 1248px;
+    border: 2px solid #8a6a40;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #1a120c;
+  }
+  .stage {
+    position: relative;
+    width: 1248px;
+    height: 500px;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 80% 45% at 50% 78%, #3a2818 0%, transparent 70%),
+      linear-gradient(180deg, #24180f 0%, #1a120c 55%, #120c08 100%);
+  }
+  .log {
+    position: absolute;
+    left: 24px; top: 16px; z-index: 40;
+    width: 700px; height: 36px;
+    background: rgba(26, 18, 12, 0.78);
+    border: 1px solid #6a4a28;
+    border-radius: 4px;
+    display: flex; align-items: center;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+  .side-label {
+    position: absolute; z-index: 40;
+    font-size: 13px; color: var(--gold); opacity: 0.85; letter-spacing: 0.06em;
+  }
+  .side-label.left { left: 28px; bottom: 16px; }
+  .side-label.right { right: 28px; top: 64px; }
+
+  .actor {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    text-align: center;
+  }
+  .actor img {
+    display: block;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 6px 0 rgba(0,0,0,0.4));
+  }
+  .actor.party img { height: 200px; width: auto; }
+  .actor.enemy img { height: 138px; width: auto; }
+  .actor.enemy.slime img { height: 118px; border-radius: 6px; }
+
+  .slot-num {
+    position: absolute;
+    top: 10px; left: 50%;
+    transform: translateX(-50%);
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: #e6c36a;
+    color: #2a1c10;
+    font-weight: 800;
+    font-size: 16px;
+    line-height: 28px;
+    text-align: center;
+    box-shadow: 0 2px 0 #8a6a40;
+    z-index: 3;
+  }
+  .slot-num.enemy { background: #7ec4e6; }
+
+  .badge {
+    position: absolute;
+    left: 50%;
+    bottom: 4px;
+    transform: translate(-50%, 100%);
+    min-width: 52px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(20, 12, 8, 0.92);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    z-index: 3;
+  }
+  .badge small {
+    display: block;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .para-guide { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+
+  /* Enemy HP stack — compact; same-name suffix a/b/c/d */
+  .enemy-hp-panel {
+    position: absolute;
+    right: 28px;
+    bottom: 14px;
+    z-index: 30;
+    width: 268px;
+    padding: 8px 10px 6px;
+    background: rgba(26, 18, 12, 0.82);
+    border: 1px solid #6a4a28;
+    border-radius: 6px;
+  }
+  .enemy-hp-row {
+    display: grid;
+    grid-template-columns: 78px 1fr 52px;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+  .enemy-hp-row:last-child { margin-bottom: 0; }
+  .enemy-hp-row .ename {
+    font-size: 13px;
+    color: var(--cream);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .enemy-hp-row .ebar {
+    height: 10px;
+    background: #3a2018;
+    border: 1px solid #8a4a40;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .enemy-hp-row .ebar > i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(180deg, #e87878 0%, #c43a3a 100%);
+  }
+  .enemy-hp-row .enum {
+    font-size: 12px;
+    color: var(--cream);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bottom-ui {
+    height: 188px;
+    background: #241810;
+    border-top: 2px solid #6a4a28;
+    display: grid;
+    grid-template-columns: 1fr 2px 420px;
+    padding: 12px 16px;
+  }
+  .cards { display: flex; gap: 8px; justify-content: flex-start; }
+  .card {
+    /* same width as 4-slot layout: (760 - 3*8) / 4 ≈ 184 — pack left on empty */
+    flex: 0 0 184px;
+    width: 184px;
+    background: rgba(50, 34, 22, 0.95);
+    border: 1px solid #c4a882;
+    border-radius: 4px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .card .name { color: var(--gold); font-size: 15px; margin-bottom: 6px; }
+  .bar { height: 8px; background: #2a1c14; border: 1px solid #8a6a40; margin: 4px 0 2px; }
+  .bar > i { display: block; height: 100%; background: #d64545; }
+  .bar.mp > i { background: #3a7ec4; width: 70%; }
+  .divider { background: #6a4a28; }
+  .cmds {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-left: 16px;
+  }
+  .cmds button {
+    height: 72px; background: #3a2818; border: 2px solid #c4a882;
+    color: var(--cream); font-size: 18px; border-radius: 4px;
+  }
+  .cmds button.on { border-color: var(--gold); background: #4a3420; color: var(--gold); }
+
+  .notes {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .panel {
+    background: rgba(36, 24, 16, 0.92);
+    border: 1px solid #6a4a28;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .panel h2 { margin: 0 0 8px; font-size: 15px; color: var(--gold); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid #3a2818; padding: 5px 4px; text-align: left; }
+  th { color: var(--gold); }
+  pre { margin: 8px 0 0; color: var(--gold); font-size: 13px; line-height: 1.35; }
+</style>
+</head>
+<body>
+  <div class="page">
+    <h1>战斗站位效果图 v8b（小队·怪物 3 号位皆空）</h1>
+    <p class="sub">
+      站位 3 空缺：舞台不画 3 号立绘。角色卡按 4→2→<s>3</s>→1 向左递补为三张；
+      血条按 1→2→<s>3</s>→4 向上递补为三行。落地无 1234 预览标。
+    </p>
+
+    <div class="frame">
+      <div class="stage">
+        <div class="log">遇上了敌人！（3 号位空缺 · 递补示意）</div>
+        <div class="side-label left">我方 · 左下</div>
+        <div class="side-label right">敌方 · 右上</div>
+
+        <!--
+          30° CCW, half_x=86 half_y=64 (height compressed)
+          Party center (210, 370) → bottom-left
+            2 (172,275)  1 (318,354)
+            4 (102,386)  3 (248,465)
+          Enemy center (1040, 280) → top-right, X-mirrored offsets
+            2 (1078,185)  1 (932,264)
+            4 (1148,294)  3 (1002,375)
+        -->
+        <div class="para-guide">
+          <svg width="1248" height="500">
+            <!-- dashed outline still shows full parallelogram; slot 3 corner marked empty -->
+            <polygon points="102,386 172,275 318,354 248,465"
+              fill="rgba(230,195,106,0.05)" stroke="rgba(230,195,106,0.35)"
+              stroke-width="2" stroke-dasharray="6 4"/>
+            <circle cx="248" cy="465" r="10" fill="none" stroke="rgba(230,195,106,0.45)" stroke-width="2" stroke-dasharray="3 3"/>
+            <polygon points="1148,294 1078,185 932,264 1002,375"
+              fill="rgba(120,180,220,0.05)" stroke="rgba(120,180,220,0.35)"
+              stroke-width="2" stroke-dasharray="6 4"/>
+            <circle cx="1002" cy="375" r="10" fill="none" stroke="rgba(120,180,220,0.45)" stroke-width="2" stroke-dasharray="3 3"/>
+          </svg>
+        </div>
+
+        <!-- PARTY: slots 2,1,4 only (3 empty) -->
+        <div class="actor party" style="left:172px; top:275px; z-index:3;">
+          <div class="slot-num">2</div>
+          <img src="art/slot2-atk.png" alt="2攻击" />
+          <div class="badge">2 · 攻击<small>磊</small></div>
+        </div>
+        <div class="actor party" style="left:318px; top:354px; z-index:4;">
+          <div class="slot-num">1</div>
+          <img src="art/slot1-def.png" alt="1防御" />
+          <div class="badge">1 · 防御<small>影子</small></div>
+        </div>
+        <div class="actor party" style="left:102px; top:386px; z-index:5;">
+          <div class="slot-num">4</div>
+          <img src="art/slot4-aid.png" alt="4辅助" />
+          <div class="badge">4 · 辅助<small>佐罗</small></div>
+        </div>
+
+        <!-- ENEMY: slots 2,1,4 only (3 empty) -->
+        <div class="actor enemy" style="left:1078px; top:185px; z-index:3;">
+          <div class="slot-num enemy">2</div>
+          <img src="art/enemy-mino.png" alt="敌2" style="height:142px; filter: hue-rotate(-20deg);" />
+          <div class="badge">敌2</div>
+        </div>
+        <div class="actor enemy" style="left:932px; top:264px; z-index:4;">
+          <div class="slot-num enemy">1</div>
+          <img src="art/enemy-mino.png" alt="敌1" style="height:145px;" />
+          <div class="badge">敌1</div>
+        </div>
+        <div class="actor enemy slime" style="left:1148px; top:294px; z-index:5;">
+          <div class="slot-num enemy">4</div>
+          <img src="art/enemy-slime.jpg" alt="敌4" />
+          <div class="badge">敌4</div>
+        </div>
+
+        <!-- HP bars: slots 1,2,4 packed upward (skip empty 3) -->
+        <div class="enemy-hp-panel">
+          <div class="enemy-hp-row">
+            <div class="ename">牛头人a</div>
+            <div class="ebar"><i style="width:100%"></i></div>
+            <div class="enum">100/100</div>
+          </div>
+          <div class="enemy-hp-row">
+            <div class="ename">牛头人b</div>
+            <div class="ebar"><i style="width:100%"></i></div>
+            <div class="enum">100/100</div>
+          </div>
+          <div class="enemy-hp-row">
+            <div class="ename">史莱姆</div>
+            <div class="ebar"><i style="width:100%"></i></div>
+            <div class="enum">80/80</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bottom-ui">
+        <!-- Cards: slots 4,2,1 packed left (skip empty 3) — only 3 cards, still left-aligned -->
+        <div class="cards">
+          <div class="card"><div class="name">佐罗</div>HP<div class="bar"><i style="width:75%"></i></div>MP<div class="bar mp"><i></i></div></div>
+          <div class="card"><div class="name">磊</div>HP<div class="bar"><i style="width:80%"></i></div>MP<div class="bar mp"><i></i></div></div>
+          <div class="card"><div class="name">影子</div>HP<div class="bar"><i style="width:90%"></i></div>MP<div class="bar mp"><i></i></div></div>
+        </div>
+        <div class="divider"></div>
+        <div class="cmds">
+          <button class="on">攻击</button>
+          <button>道具</button>
+          <button>技能</button>
+          <button>逃走</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="panel">
+        <h2>本图：3 号位空 · 递补结果</h2>
+        <table>
+          <tr><th>角色卡（左→右）</th><th>站位</th><th>本例</th></tr>
+          <tr><td>第 1 张</td><td>4</td><td>佐罗</td></tr>
+          <tr><td>第 2 张</td><td>2</td><td>磊</td></tr>
+          <tr><td>第 3 张</td><td>1</td><td>影子</td></tr>
+          <tr><td colspan="3" style="color:var(--muted);">（站位 3 空，不占卡片；卡片宽度仍按 4 槽，向左挤）</td></tr>
+        </table>
+        <table style="margin-top:10px;">
+          <tr><th>血条（上→下）</th><th>站位</th><th>本例</th></tr>
+          <tr><td>第 1 行</td><td>1</td><td>牛头人a</td></tr>
+          <tr><td>第 2 行</td><td>2</td><td>牛头人b</td></tr>
+          <tr><td>第 3 行</td><td>4</td><td>史莱姆</td></tr>
+          <tr><td colspan="3" style="color:var(--muted);">（站位 3 空，血条向上挤；史莱姆仅 1 只故无 a/b）</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h2>舞台</h2>
+        <pre>  2 ---- 1
+  |      ×     ← 3 号角空（虚线圈）
+  4 ----</pre>
+        <ul style="margin:8px 0 0;padding-left:1.2em;">
+          <li>小队与怪物的 3 号立绘都不画</li>
+          <li>虚线阵仍标出原 3 号脚点，便于对照</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -10,30 +10,30 @@ static func build(room_id: String) -> Dictionary:
 	match room_id:
 		"shop":
 			return _make("shop", "药店", 15, 11, TileIds.WOOD, 7, 8, 7, 10, [
-				{"x": 7, "y": 3, "tex": "res://assets/characters/clerk.png", "line": "欢迎光临。买药和技能书找我。", "open": "shop"},
+				{"x": 7, "y": 3, "visual": "clerk", "line": "欢迎光临。买药和技能书找我。", "open": "shop"},
 			], [
-				{"x": 2, "y": 2, "tex": "res://assets/props/shelf.png"},
-				{"x": 12, "y": 2, "tex": "res://assets/props/shelf.png"},
+				{"x": 2, "y": 2, "visual": "shelf"},
+				{"x": 12, "y": 2, "visual": "shelf"},
 			])
 		"equip":
 			return _make("equip", "装备店", 15, 11, TileIds.WOOD, 7, 8, 7, 10, [
-				{"x": 7, "y": 3, "tex": "res://assets/characters/smith.png", "line": "要看兵器就跟我说。", "open": "equip_shop"},
+				{"x": 7, "y": 3, "visual": "smith", "line": "要看兵器就跟我说。", "open": "equip_shop"},
 			], [
-				{"x": 2, "y": 2, "tex": "res://assets/props/rack.png"},
-				{"x": 12, "y": 2, "tex": "res://assets/props/rack.png"},
+				{"x": 2, "y": 2, "visual": "rack"},
+				{"x": 12, "y": 2, "visual": "rack"},
 			])
 		"church":
 			return _make("church", "教堂", 15, 11, TileIds.COBBLE, 7, 8, 7, 10, [
-				{"x": 7, "y": 3, "tex": "res://assets/characters/pastor.png", "line": "需要复活同伴的时候来找我。", "open": "church"},
+				{"x": 7, "y": 3, "visual": "pastor", "line": "需要复活同伴的时候来找我。", "open": "church"},
 			], [])
 		"castle":
 			return _make("castle", "城堡", 17, 12, TileIds.COBBLE, 8, 9, 8, 11, [], [
-				{"x": 2, "y": 2, "tex": "res://assets/props/rack.png"},
-				{"x": 14, "y": 2, "tex": "res://assets/props/rack.png"},
+				{"x": 2, "y": 2, "visual": "rack"},
+				{"x": 14, "y": 2, "visual": "rack"},
 			])
 		"house1", "house2", "house3":
 			return _make(room_id, "民居", 13, 10, TileIds.WOOD, 6, 7, 6, 9, [], [
-				{"x": 2, "y": 2, "tex": "res://assets/props/shelf.png"},
+				{"x": 2, "y": 2, "visual": "shelf"},
 			])
 		_:
 			push_warning("Unknown room: %s" % room_id)

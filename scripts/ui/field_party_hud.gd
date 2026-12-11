@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Top-left field HUD: gold strip + one row per deployed member.
 
 const _Ui = preload("res://scripts/ui/ui_style.gd")
-const _Save = preload("res://scripts/ui/save_system.gd")
+const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
@@ -68,20 +68,6 @@ func _update_visibility() -> void:
 	)
 	visible = show
 	_root.visible = show
-
-
-func _bust_atlas(path: String) -> AtlasTexture:
-	var src: Texture2D = load(path)
-	var atlas := AtlasTexture.new()
-	atlas.atlas = src
-	if src == null:
-		return atlas
-	var side := int(round(float(src.get_width()) * 0.78))
-	if side > src.get_height():
-		side = src.get_height()
-	var sx := maxi(0, int(round((src.get_width() - side) / 2.0)))
-	atlas.region = Rect2(sx, 0, side, side)
-	return atlas
 
 
 func _make_bar(parent: Control, x: float, y: float, w: float, h: float, fill_color: Color) -> Dictionary:
@@ -174,7 +160,7 @@ func _build_row(id: String, index: int) -> Dictionary:
 	face_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face_frame.add_child(face_bg)
 	var face := TextureRect.new()
-	face.texture = _bust_atlas(_Save.bust_path(id))
+	face.texture = _ActorVisual.bust_atlas_for(id)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_SCALE
 	face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

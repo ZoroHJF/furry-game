@@ -6,6 +6,7 @@ extends CanvasLayer
 const _Ui = preload("res://scripts/ui/ui_style.gd")
 const _Quest = preload("res://scripts/story/quest_runtime.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
@@ -14,7 +15,6 @@ const MARGIN := 14.0
 const GUIDE_W := VIEW_W / 6.0 ## ~213
 const GUIDE_MAX_BOTTOM := VIEW_H * 2.0 / 3.0 ## must not enter lower 1/3
 const EMPTY_TEXT := "暂无目标任务，可前往任务界面设置"
-const BOOK_PATH := "res://assets/ui/quest-book.png"
 
 var _root: Control
 var _icon_btn: Button
@@ -203,16 +203,17 @@ func _refresh_guide() -> void:
 
 
 func _load_book_tex() -> Texture2D:
-	var abs_path := ProjectSettings.globalize_path(BOOK_PATH)
-	if FileAccess.file_exists(BOOK_PATH) or FileAccess.file_exists(abs_path):
+	var path := _Art.ui_path("quest-book")
+	var tex: Texture2D = _Art.load_texture(path)
+	if tex != null:
+		return tex
+	## Fallback: load via absolute path (some imports need ImageTexture).
+	var abs_path := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(path) or FileAccess.file_exists(abs_path):
 		var img := Image.load_from_file(abs_path)
 		if img != null and not img.is_empty():
 			return ImageTexture.create_from_image(img)
-	if ResourceLoader.exists(BOOK_PATH):
-		var loaded = load(BOOK_PATH)
-		if loaded is Texture2D:
-			return loaded
-	push_warning("QuestHud: missing or unreadable %s" % BOOK_PATH)
+	push_warning("QuestHud: missing or unreadable %s" % path)
 	return null
 
 

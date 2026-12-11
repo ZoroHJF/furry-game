@@ -5,6 +5,7 @@ extends CanvasLayer
 const _Ui = preload("res://scripts/ui/ui_style.gd")
 const _Save = preload("res://scripts/ui/save_system.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
+const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 
 enum View { MAIN, ARCHIVE, CONFIRM }
 
@@ -556,21 +557,6 @@ func _face_row_width(ids: PackedStringArray, card_h: float) -> float:
 	return float(n) * size + float(n - 1) * gap
 
 
-func _bust_atlas(path: String) -> AtlasTexture:
-	## Match legacy portrait crop: top-centered square from bust art.
-	var src: Texture2D = load(path)
-	var atlas := AtlasTexture.new()
-	atlas.atlas = src
-	if src == null:
-		return atlas
-	var side := int(round(float(src.get_width()) * 0.78))
-	if side > src.get_height():
-		side = src.get_height()
-	var sx := maxi(0, int(round((src.get_width() - side) / 2.0)))
-	atlas.region = Rect2(sx, 0, side, side)
-	return atlas
-
-
 func _paint_faces(card: Dictionary, ids: PackedStringArray) -> void:
 	var host: Control = card.faces
 	for child in host.get_children():
@@ -600,7 +586,7 @@ func _paint_faces(card: Dictionary, ids: PackedStringArray) -> void:
 		frame.add_child(inner)
 
 		var tex := TextureRect.new()
-		tex.texture = _bust_atlas(_Save.bust_path(id))
+		tex.texture = _ActorVisual.bust_atlas_for(id)
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_SCALE
 		tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

@@ -33,7 +33,8 @@ func _run() -> void:
 	await process_frame
 
 	## --- Icon asset ---
-	var book_path := "res://assets/ui/quest-book.png"
+	var art = load("res://scripts/presentation/art_catalog.gd")
+	var book_path: String = art.ui_path("quest-book")
 	var abs_path := ProjectSettings.globalize_path(book_path)
 	var img := Image.load_from_file(abs_path)
 	if img == null or img.is_empty():

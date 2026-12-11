@@ -7,11 +7,15 @@ const _Ui = preload("res://scripts/ui/ui_style.gd")
 const _Save = preload("res://scripts/ui/save_system.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
 const _BattleFx = preload("res://scripts/combat/battle_fx.gd")
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
+const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
+const _Formation = preload("res://scripts/combat/battle_formation.gd")
 
 const SCENE_H := 500
 const CARD_AREA_W := 760.0
 const CARD_SLOTS := 4
 const CARD_GAP := 8.0
+const ENEMY_HP_PANEL_W := 268.0
 
 enum Mode { COMMAND, SKILL, ITEM, AIM, BUSY, RESULT }
 
@@ -20,9 +24,7 @@ var _dim: ColorRect
 var _log_panel: Panel
 var _log_label: Label
 var _enemy_panel: Panel
-var _enemy_name: Label
-var _enemy_hp: ProgressBar
-var _enemy_hp_text: Label
+var _enemy_hp_box: VBoxContainer
 var _bottom: Panel
 var _cards_host: Control
 var _cmd_grid: GridContainer
@@ -35,20 +37,21 @@ var _list_box: VBoxContainer
 var _acted_label: Label
 var _stage: Node2D
 var _hero_sprites: Dictionary = {} # id -> Sprite2D
-var _enemy_sprite: Sprite2D
+var _enemy_sprites: Dictionary = {} # uid -> Sprite2D
 var _hit_label: Label
 var _nav = _Nav.new()
 var _fx: Node
 
-var _enemy_hp_val: int = 0
-var _enemy_max: int = 0
 var _mode: int = Mode.COMMAND
 var _wild: bool = false
 var _busy: bool = false
 var _active: String = ""
 var _acted: Dictionary = {} # id -> bool
 var _aim_item: String = ""
+var _aim_skill_id: String = ""
+var _party_slots: Dictionary = {} # slot -> member_id
 var _card_ui: Dictionary = {} # id -> {panel, name, hp_bar, mp_bar, hp_text, mp_text}
+var _enemy_hp_rows: Dictionary = {} # uid -> {name, fill, enum, inner_w}
 
 
 func _ready() -> void:
@@ -79,12 +82,6 @@ func _build_ui() -> void:
 	_stage.add_child(_fx)
 	_fx.setup(_stage)
 
-	_enemy_sprite = Sprite2D.new()
-	_enemy_sprite.position = Vector2(980, 392)
-	_enemy_sprite.centered = true
-	_enemy_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_stage.add_child(_enemy_sprite)
-
 	_hit_label = Label.new()
 	_hit_label.visible = false
 	_Ui.apply_label(_hit_label, 28, Color("e33a3a"))
@@ -101,29 +98,17 @@ func _build_ui() -> void:
 	_Ui.apply_label(_log_label, 20)
 	_log_panel.add_child(_log_label)
 
+	## Compact enemy HP stack (mockup ~268px), bottom-right of stage.
 	_enemy_panel = Panel.new()
-	_enemy_panel.position = Vector2(760, 408)
-	_enemy_panel.size = Vector2(490, 78)
-	_enemy_panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.1, 0.07, 0.05, 0.78)))
+	_enemy_panel.position = Vector2(1280.0 - ENEMY_HP_PANEL_W - 28.0, SCENE_H - 118.0)
+	_enemy_panel.size = Vector2(ENEMY_HP_PANEL_W, 104)
+	_enemy_panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.1, 0.07, 0.05, 0.82)))
 	_root.add_child(_enemy_panel)
-	_enemy_name = Label.new()
-	_enemy_name.position = Vector2(20, 8)
-	_enemy_name.size = Vector2(360, 28)
-	_Ui.apply_label(_enemy_name, 22)
-	_enemy_panel.add_child(_enemy_name)
-	_enemy_hp = ProgressBar.new()
-	_enemy_hp.position = Vector2(20, 42)
-	_enemy_hp.size = Vector2(360, 16)
-	_enemy_hp.show_percentage = false
-	_enemy_hp.add_theme_stylebox_override("fill", _Ui.hp_fill())
-	_enemy_hp.add_theme_stylebox_override("background", _Ui.hp_bg())
-	_enemy_panel.add_child(_enemy_hp)
-	_enemy_hp_text = Label.new()
-	_enemy_hp_text.position = Vector2(390, 38)
-	_enemy_hp_text.size = Vector2(80, 24)
-	_enemy_hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_Ui.apply_label(_enemy_hp_text, 16)
-	_enemy_panel.add_child(_enemy_hp_text)
+	_enemy_hp_box = VBoxContainer.new()
+	_enemy_hp_box.position = Vector2(10, 8)
+	_enemy_hp_box.size = Vector2(ENEMY_HP_PANEL_W - 20.0, 88)
+	_enemy_hp_box.add_theme_constant_override("separation", 5)
+	_enemy_panel.add_child(_enemy_hp_box)
 
 	_bottom = Panel.new()
 	_bottom.position = Vector2(16, SCENE_H + 8)
@@ -192,48 +177,57 @@ func _make_cmd(text: String, cb: Callable) -> Button:
 	return btn
 
 
-func _foe() -> Dictionary:
-	var id := Game.battle_monster_id
-	if id.is_empty():
-		id = "minotaur"
-	return _GameData.monster_by_id(id)
+func _foe_primary() -> Dictionary:
+	var living: Array = Game.living_battle_enemies()
+	if living.size() > 0:
+		return living[0]
+	if Game.battle_enemies.size() > 0:
+		return Game.battle_enemies[0]
+	return _GameData.monster_by_id(Game.battle_monster_id)
 
 
-func _foe_name() -> String:
-	var foe: Dictionary = _foe()
-	return str(foe.get("name", Game.battle_monster_id))
+func _encounter_lead_name() -> String:
+	## Log opener: one name, or「们」when more than one foe.
+	var labels: Array = _Formation.display_names_for_enemies(Game.battle_enemies)
+	if labels.is_empty():
+		return "敌人"
+	if labels.size() == 1:
+		return str(labels[0])
+	var base := str(Game.battle_enemies[0].get("name", labels[0]))
+	return "%s们" % base
 
 
 func _on_battle_started(wild: bool) -> void:
 	_wild = wild
-	var foe: Dictionary = _foe()
-	_enemy_max = int(foe.get("max_hp", 1))
-	_enemy_hp_val = _enemy_max
 	_mode = Mode.COMMAND
 	_busy = false
 	_acted.clear()
 	_aim_item = ""
+	_aim_skill_id = ""
+	_party_slots = _Formation.assign_party_slots(Game.battle_line)
 	_active = str(Game.battle_line[0]) if Game.battle_line.size() > 0 else "zoro"
+	## Prefer slot-1 occupant as default active when present.
+	var slot1 := str(_party_slots.get(1, ""))
+	if slot1 != "" and Game.is_alive(slot1):
+		_active = slot1
 	visible = true
 	_root.visible = true
-	## Flee leaves commands disabled; always re-enable on every battle entry.
 	_set_commands_enabled(true)
 	_list_scroll.visible = false
 	_acted_label.visible = false
 	_cmd_grid.visible = true
-	## Force a fresh command nav so a prior flee cursor / disabled paint cannot stick.
 	_nav.clear()
-	## Drop any leftover GUI focus so arrow keys are not eaten by Controls.
 	get_viewport().gui_release_focus()
 	call_deferred("_release_focus_again")
 	_rebuild_cards()
 	_setup_art()
+	_rebuild_enemy_hp_rows()
 	_show_command_or_acted()
 	_refresh()
 	if wild:
-		_log_label.text = "遇上了%s！" % _foe_name()
+		_log_label.text = "遇上了%s！" % _encounter_lead_name()
 	else:
-		_log_label.text = "%s挡住了去路！" % _foe_name()
+		_log_label.text = "%s挡住了去路！" % _encounter_lead_name()
 
 
 func _release_focus_again() -> void:
@@ -282,18 +276,14 @@ func _set_stat_bar(bar: Dictionary, value: float, max_value: float) -> void:
 	fill.size.x = bar.inner_w * (bar.value / bar.max)
 
 
-func _bust_atlas(path: String) -> AtlasTexture:
-	var src: Texture2D = load(path)
-	var atlas := AtlasTexture.new()
-	atlas.atlas = src
-	if src == null:
-		return atlas
-	var side := int(round(float(src.get_width()) * 0.78))
-	if side > src.get_height():
-		side = src.get_height()
-	var sx := maxi(0, int(round((src.get_width() - side) / 2.0)))
-	atlas.region = Rect2(sx, 0, side, side)
-	return atlas
+func _card_ids_ordered() -> Array:
+	## Left→right = slots 4,2,3,1; skip empty / dead (pack left).
+	var out: Array = []
+	for s in _Formation.CARD_SLOT_ORDER:
+		var id := str(_party_slots.get(int(s), ""))
+		if id != "" and Game.is_alive(id):
+			out.append(id)
+	return out
 
 
 func _rebuild_cards() -> void:
@@ -301,9 +291,9 @@ func _rebuild_cards() -> void:
 		c.queue_free()
 	_card_ui.clear()
 	var w := _card_width()
-	var living: Array = Game.battle_living_ids()
-	for i in living.size():
-		var id := str(living[i])
+	var ordered: Array = _card_ids_ordered()
+	for i in ordered.size():
+		var id := str(ordered[i])
 		var panel := Panel.new()
 		panel.position = Vector2(float(i) * (w + CARD_GAP), 0)
 		panel.size = Vector2(w, 164)
@@ -325,7 +315,7 @@ func _rebuild_cards() -> void:
 		face_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		face_frame.add_child(face_bg)
 		var face := TextureRect.new()
-		face.texture = _bust_atlas(_Save.bust_path(id))
+		face.texture = _ActorVisual.bust_atlas_for(id)
 		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		face.stretch_mode = TextureRect.STRETCH_SCALE
 		face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -345,17 +335,17 @@ func _rebuild_cards() -> void:
 		panel.add_child(nm)
 
 		const BAR_H := 8.0
-		const TEXT_H := 24.0
-		const GAP_AFTER_BAR := 3.0
-		const GAP_BETWEEN := 8.0
-		var y := 42.0
+		const TEXT_H := 20.0
+		const GAP_AFTER_BAR := 2.0
+		const GAP_BETWEEN := 6.0
+		var y := 40.0
 		var hp_bar: Dictionary = _make_stat_bar(panel, x0, y, bar_w, BAR_H, Color("c43a3a"))
 		y += BAR_H + GAP_AFTER_BAR
 		var hp_text := Label.new()
 		hp_text.position = Vector2(x0, y)
 		hp_text.size = Vector2(bar_w, TEXT_H)
 		hp_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		_Ui.apply_label(hp_text, 16, Color("c4a882"))
+		_Ui.apply_label(hp_text, 15, Color("c4a882"))
 		panel.add_child(hp_text)
 		y += TEXT_H + GAP_BETWEEN
 		var mp_bar: Dictionary = _make_stat_bar(panel, x0, y, bar_w, BAR_H, Color("3a7ec4"))
@@ -364,8 +354,19 @@ func _rebuild_cards() -> void:
 		mp_text.position = Vector2(x0, y)
 		mp_text.size = Vector2(bar_w, TEXT_H)
 		mp_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		_Ui.apply_label(mp_text, 16, Color("c4a882"))
+		_Ui.apply_label(mp_text, 15, Color("c4a882"))
 		panel.add_child(mp_text)
+		y += TEXT_H + GAP_BETWEEN
+		## Level / exp bar under HP·MP (legacy battle card).
+		var exp_bar: Dictionary = _make_stat_bar(panel, x0, y, bar_w, BAR_H, Color("e6c36a"))
+		y += BAR_H + GAP_AFTER_BAR
+		var exp_text := Label.new()
+		exp_text.position = Vector2(x0, y)
+		exp_text.size = Vector2(bar_w, TEXT_H)
+		exp_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		exp_text.clip_text = true
+		_Ui.apply_label(exp_text, 14, Color("c4a882"))
+		panel.add_child(exp_text)
 
 		var hit := Button.new()
 		hit.flat = true
@@ -380,8 +381,10 @@ func _rebuild_cards() -> void:
 			"name": nm,
 			"hp_bar": hp_bar,
 			"mp_bar": mp_bar,
+			"exp_bar": exp_bar,
 			"hp_text": hp_text,
 			"mp_text": mp_text,
+			"exp_text": exp_text,
 		}
 
 
@@ -391,31 +394,53 @@ func _setup_art() -> void:
 		if is_instance_valid(old):
 			old.queue_free()
 	_hero_sprites.clear()
-	var line: Array = Game.battle_line
-	var n := line.size()
-	for i in n:
-		var id := str(line[i])
+	for uid in _enemy_sprites.keys():
+		var old_e = _enemy_sprites[uid]
+		if is_instance_valid(old_e):
+			old_e.queue_free()
+	_enemy_sprites.clear()
+
+	## Party: feet at formation slots; larger sprites; z by feet Y.
+	var party_list: Array = []
+	for s in _party_slots.keys():
+		party_list.append({"slot": int(s), "id": str(_party_slots[s])})
+	party_list.sort_custom(func(a, b): return _Formation.party_feet(int(a.slot)).y < _Formation.party_feet(int(b.slot)).y)
+	for entry in party_list:
+		var id := str(entry.id)
+		var slot := int(entry.slot)
 		var spr := Sprite2D.new()
 		spr.centered = true
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		spr.texture = load(_GameData.battle_art_path(id))
-		var x := 250.0
-		if n > 1:
-			x = 140.0 + float(i) * minf(120.0, 360.0 / float(n))
-		spr.position = Vector2(x, SCENE_H - 28)
+		spr.texture = _Art.load_texture(_Art.battle_art_path(id))
+		spr.position = _Formation.party_feet(slot)
+		spr.z_index = int(spr.position.y)
 		if spr.texture:
-			var hs := minf(1.0, 220.0 / float(spr.texture.get_height()))
+			var hs := minf(1.0, 200.0 / float(spr.texture.get_height()))
 			spr.scale = Vector2(hs, hs)
 			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
 		_stage.add_child(spr)
 		_hero_sprites[id] = spr
-	_enemy_sprite.texture = load(_GameData.monster_art_path(Game.battle_monster_id))
-	if _enemy_sprite.texture:
-		var es := minf(1.0, 250.0 / float(_enemy_sprite.texture.get_height()))
-		_enemy_sprite.scale = Vector2(-es, es)
-		_enemy_sprite.offset = Vector2(0, -_enemy_sprite.texture.get_height() * 0.5)
-	_enemy_name.text = "Lv %d  %s" % [int(_foe().get("level", 1)), _foe_name()]
+
+	## Enemies: face party (negative X scale), formation feet; draw back-to-front by Y.
+	var foe_list: Array = Game.battle_enemies.duplicate()
+	foe_list.sort_custom(func(a, b): return _Formation.enemy_feet(int(a.get("slot", 1))).y < _Formation.enemy_feet(int(b.get("slot", 1))).y)
+	for e in foe_list:
+		var uid := str(e.get("uid", ""))
+		var slot_e := int(e.get("slot", 1))
+		var spr_e := Sprite2D.new()
+		spr_e.centered = true
+		spr_e.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		spr_e.texture = _Art.load_texture(_Art.monster_art_path(str(e.get("id", ""))))
+		spr_e.position = _Formation.enemy_feet(slot_e)
+		spr_e.z_index = int(spr_e.position.y)
+		if spr_e.texture:
+			var es := minf(1.0, 150.0 / float(spr_e.texture.get_height()))
+			spr_e.scale = Vector2(-es, es)
+			spr_e.offset = Vector2(0, -spr_e.texture.get_height() * 0.5)
+		_stage.add_child(spr_e)
+		_enemy_sprites[uid] = spr_e
 	_paint_hero_art()
+	_paint_enemy_art()
 
 
 func _paint_hero_art() -> void:
@@ -429,16 +454,89 @@ func _paint_hero_art() -> void:
 			spr.modulate = Color(1.05, 1.02, 0.9, 1.0)
 
 
+func _paint_enemy_art() -> void:
+	for e in Game.battle_enemies:
+		var uid := str(e.get("uid", ""))
+		if not _enemy_sprites.has(uid):
+			continue
+		var spr: Sprite2D = _enemy_sprites[uid]
+		if not is_instance_valid(spr):
+			continue
+		spr.visible = int(e.get("hp", 0)) > 0
+		spr.modulate = Color.WHITE
+
+
+func _rebuild_enemy_hp_rows() -> void:
+	for c in _enemy_hp_box.get_children():
+		c.queue_free()
+	_enemy_hp_rows.clear()
+	## Top→bottom = slots 1..4 among living (pack up).
+	var living: Array = Game.living_battle_enemies()
+	living.sort_custom(func(a, b): return int(a.get("slot", 0)) < int(b.get("slot", 0)))
+	var labels: Array = _Formation.display_names_for_enemies(living)
+	var row_h := 22.0
+	var n := living.size()
+	_enemy_panel.size.y = maxf(36.0, 16.0 + float(n) * (row_h + 5.0))
+	_enemy_panel.position.y = float(SCENE_H) - _enemy_panel.size.y - 12.0
+	_enemy_hp_box.size.y = _enemy_panel.size.y - 16.0
+	for i in n:
+		var e: Dictionary = living[i]
+		var uid := str(e.get("uid", ""))
+		var row := Control.new()
+		row.custom_minimum_size = Vector2(ENEMY_HP_PANEL_W - 20.0, row_h)
+		_enemy_hp_box.add_child(row)
+		var nm := Label.new()
+		nm.position = Vector2(0, 0)
+		nm.size = Vector2(78, row_h)
+		nm.clip_text = true
+		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_Ui.apply_label(nm, 13)
+		nm.text = str(labels[i]) if i < labels.size() else str(e.get("name", "?"))
+		row.add_child(nm)
+		var bar_x := 82.0
+		var bar_w := ENEMY_HP_PANEL_W - 20.0 - bar_x - 56.0
+		var bg := ColorRect.new()
+		bg.position = Vector2(bar_x, 6)
+		bg.size = Vector2(bar_w, 10)
+		bg.color = Color("3a2018")
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(bg)
+		var fill := ColorRect.new()
+		fill.position = Vector2(bar_x + 1, 7)
+		fill.size = Vector2(bar_w - 2, 8)
+		fill.color = Color("c43a3a")
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(fill)
+		var enum_l := Label.new()
+		enum_l.position = Vector2(bar_x + bar_w + 4, 0)
+		enum_l.size = Vector2(52, row_h)
+		enum_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		enum_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_Ui.apply_label(enum_l, 12)
+		row.add_child(enum_l)
+		_enemy_hp_rows[uid] = {"name": nm, "fill": fill, "enum": enum_l, "inner_w": bar_w - 2.0}
+
+
 func _refresh() -> void:
 	for id in _card_ui.keys():
 		var ui: Dictionary = _card_ui[id]
 		var sheet: Dictionary = Game.combat_sheet(id)
 		var pool: Dictionary = Game.member(id)
-		ui.name.text = "%s  Lv%d" % [sheet.name, sheet.level]
+		ui.name.text = str(sheet.name)
 		_set_stat_bar(ui.hp_bar, float(pool.hp), float(sheet.max_hp))
 		ui.hp_text.text = "HP %d/%d" % [pool.hp, sheet.max_hp]
 		_set_stat_bar(ui.mp_bar, float(pool.mp), float(sheet.max_mp))
 		ui.mp_text.text = "MP %d/%d" % [pool.mp, sheet.max_mp]
+		var level := int(pool.get("level", sheet.get("level", 1)))
+		var gap: Dictionary = Game.exp_to_next(id)
+		var need := int(gap.get("need", 0))
+		var expv := int(gap.get("have", 0))
+		if bool(gap.get("maxed", false)):
+			_set_stat_bar(ui.exp_bar, 1.0, 1.0)
+			ui.exp_text.text = "Lv %d  已满级" % level
+		else:
+			_set_stat_bar(ui.exp_bar, float(expv), float(maxi(1, need)))
+			ui.exp_text.text = "Lv %d  %d/%d" % [level, expv, need]
 		var selected: bool = id == _active
 		ui.panel.add_theme_stylebox_override(
 			"panel",
@@ -447,10 +545,32 @@ func _refresh() -> void:
 				Color("e6c36a") if selected else Color("c4a882")
 			)
 		)
-	_enemy_hp.max_value = _enemy_max
-	_enemy_hp.value = _enemy_hp_val
-	_enemy_hp_text.text = "%d/%d" % [_enemy_hp_val, _enemy_max]
+	_refresh_enemy_hp_values()
 	_paint_hero_art()
+	_paint_enemy_art()
+
+
+func _refresh_enemy_hp_values() -> void:
+	## Rebuild row list when living set changes (deaths); else update fills.
+	var living: Array = Game.living_battle_enemies()
+	var need_rebuild := living.size() != _enemy_hp_rows.size()
+	if not need_rebuild:
+		for e in living:
+			if not _enemy_hp_rows.has(str(e.get("uid", ""))):
+				need_rebuild = true
+				break
+	if need_rebuild:
+		_rebuild_enemy_hp_rows()
+	for e in Game.battle_enemies:
+		var uid := str(e.get("uid", ""))
+		if not _enemy_hp_rows.has(uid):
+			continue
+		var row: Dictionary = _enemy_hp_rows[uid]
+		var hp := float(e.get("hp", 0))
+		var mx := maxf(1.0, float(e.get("max_hp", 1)))
+		var fill: ColorRect = row.fill
+		fill.size.x = float(row.inner_w) * clampf(hp / mx, 0.0, 1.0)
+		row.enum.text = "%d/%d" % [int(hp), int(mx)]
 
 
 func _select_active(id: String) -> void:
@@ -711,7 +831,14 @@ func _cycle_active(delta: int) -> void:
 func _on_attack() -> void:
 	if _busy or _has_acted(_active):
 		return
-	_run_player_strike(100, 100, "攻击了%s！" % _foe_name())
+	var living: Array = Game.living_battle_enemies()
+	if living.is_empty():
+		return
+	if living.size() == 1:
+		_run_player_strike(100, 100, "", "", str(living[0].get("uid", "")))
+		return
+	_aim_skill_id = ""
+	_show_enemy_aim("选择攻击目标。")
 
 
 func _on_item() -> void:
@@ -805,15 +932,69 @@ func _on_cast_skill(skill_id: String) -> void:
 		_add_list_row("返回", _show_skill_list)
 		_nav.set_cursor(0)
 		return
-	pool.mp = int(pool.mp) - int(sk.mp)
-	Game.party[_active] = pool
-	_show_command_or_acted()
-	_run_player_strike(
-		int(sk.get("atk_percent", 100)),
-		int(sk.get("hit", 100)),
-		"使出了%s！" % str(sk.name),
-		str(sk.get("anim", ""))
+	var foes: Array = Game.living_battle_enemies()
+	if foes.is_empty():
+		return
+	if foes.size() == 1:
+		pool.mp = int(pool.mp) - int(sk.mp)
+		Game.party[_active] = pool
+		_show_command_or_acted()
+		_run_player_strike(
+			int(sk.get("atk_percent", 100)),
+			int(sk.get("hit", 100)),
+			"使出了%s！" % str(sk.name),
+			str(sk.get("anim", "")),
+			str(foes[0].get("uid", ""))
+		)
+		return
+	_aim_skill_id = skill_id
+	_show_enemy_aim("选择技能目标。")
+
+
+func _show_enemy_aim(prompt: String) -> void:
+	_show_list_mode(Mode.AIM)
+	_log_label.text = prompt
+	var living: Array = Game.living_battle_enemies()
+	living.sort_custom(func(a, b): return int(a.get("slot", 0)) < int(b.get("slot", 0)))
+	var labels: Array = _Formation.display_names_for_enemies(living)
+	for i in living.size():
+		var e: Dictionary = living[i]
+		var uid := str(e.get("uid", ""))
+		var label := str(labels[i]) if i < labels.size() else str(e.get("name", "?"))
+		var row_txt := "%s  HP %d/%d" % [label, int(e.hp), int(e.max_hp)]
+		_add_list_row(row_txt, func(): _on_enemy_aimed(uid))
+	_add_list_row("返回", func():
+		_aim_skill_id = ""
+		_show_command_or_acted()
 	)
+	_nav.set_cursor(0)
+
+
+func _on_enemy_aimed(uid: String) -> void:
+	if _busy:
+		return
+	if _aim_skill_id != "":
+		var skill_id := _aim_skill_id
+		_aim_skill_id = ""
+		var sk: Dictionary = _GameData.skill_by_id(skill_id)
+		var pool: Dictionary = Game.member(_active)
+		if int(pool.mp) < int(sk.mp):
+			_log_label.text = "魔力不足。"
+			_show_command_or_acted()
+			return
+		pool.mp = int(pool.mp) - int(sk.mp)
+		Game.party[_active] = pool
+		_show_command_or_acted()
+		_run_player_strike(
+			int(sk.get("atk_percent", 100)),
+			int(sk.get("hit", 100)),
+			"使出了%s！" % str(sk.name),
+			str(sk.get("anim", "")),
+			uid
+		)
+		return
+	_show_command_or_acted()
+	_run_player_strike(100, 100, "", "", uid)
 
 
 func _cast_self_skill(skill_id: String, target_id: String) -> void:
@@ -836,7 +1017,11 @@ func _cast_self_skill(skill_id: String, target_id: String) -> void:
 	var tgt_spr: Sprite2D = null
 	if _hero_sprites.has(target_id):
 		tgt_spr = _hero_sprites[target_id]
-	await _fx.play(str(sk.get("anim", "bandage")), _caster_sprite(), impact, tgt_spr)
+	await _fx.play_skill_fx(str(sk.get("anim", "bandage")), {
+		"caster": _caster_sprite(),
+		"target_pos": impact,
+		"target_sprite": tgt_spr,
+	})
 	var sheet: Dictionary = Game.combat_sheet(target_id)
 	var target: Dictionary = Game.member(target_id)
 	var heal_amt := int(floor(float(sheet.max_hp) * 0.25))
@@ -856,9 +1041,9 @@ func _on_flee() -> void:
 		return
 	_busy = true
 	_set_commands_enabled(false)
-	var foe: Dictionary = _foe()
+	var foe: Dictionary = _foe_primary()
 	var actor: Dictionary = Game.member(_active)
-	var flee: Dictionary = _Logic.flee_chance(int(foe.rank), int(actor.level), int(foe.level), _GameData.flee_rule())
+	var flee: Dictionary = _Logic.flee_chance(int(foe.get("rank", 1)), int(actor.level), int(foe.get("level", 1)), _GameData.flee_rule())
 	var name := str(actor.get("name", _active))
 	if flee.blocked:
 		_log_label.text = "无法逃跑。"
@@ -899,8 +1084,16 @@ func _caster_sprite() -> Sprite2D:
 	return null
 
 
-func _enemy_impact() -> Vector2:
-	return _enemy_sprite.position + Vector2(0, -130)
+func _enemy_impact(uid: String) -> Vector2:
+	if _enemy_sprites.has(uid) and is_instance_valid(_enemy_sprites[uid]):
+		return _enemy_sprites[uid].position + Vector2(0, -110)
+	return Vector2(1000, 280)
+
+
+func _enemy_sprite(uid: String) -> Sprite2D:
+	if _enemy_sprites.has(uid) and is_instance_valid(_enemy_sprites[uid]):
+		return _enemy_sprites[uid]
+	return null
 
 
 func _ally_impact(id: String) -> Vector2:
@@ -909,18 +1102,46 @@ func _ally_impact(id: String) -> Vector2:
 	return Vector2(250, SCENE_H - 160)
 
 
-func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_anim: String = "") -> void:
+func _display_name_for_uid(uid: String) -> String:
+	var living: Array = Game.living_battle_enemies()
+	## Include the targeted foe even if just killed this frame — use full list by slot.
+	var ordered: Array = Game.battle_enemies.duplicate()
+	ordered.sort_custom(func(a, b): return int(a.get("slot", 0)) < int(b.get("slot", 0)))
+	var labels: Array = _Formation.display_names_for_enemies(ordered)
+	for i in ordered.size():
+		if str(ordered[i].get("uid", "")) == uid:
+			return str(labels[i]) if i < labels.size() else str(ordered[i].get("name", "?"))
+	return "敌人"
+
+
+func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_anim: String = "", target_uid: String = "") -> void:
 	_busy = true
 	_set_commands_enabled(false)
 	_cmd_grid.visible = true
 	_list_scroll.visible = false
 	_acted_label.visible = false
 	var sheet: Dictionary = Game.combat_sheet(_active)
-	var foe: Dictionary = _foe()
-	_log_label.text = str(sheet.name) + lead
-	## Skill FX plays fully before damage settlement.
+	var foe: Dictionary = Game.battle_enemy_by_uid(target_uid)
+	if foe.is_empty() or int(foe.get("hp", 0)) <= 0:
+		var living0: Array = Game.living_battle_enemies()
+		if living0.is_empty():
+			await _victory()
+			return
+		foe = living0[0]
+		target_uid = str(foe.get("uid", ""))
+	var dname := _display_name_for_uid(target_uid)
+	if lead == "":
+		_log_label.text = "%s攻击了%s！" % [sheet.name, dname]
+	else:
+		_log_label.text = str(sheet.name) + lead
+	var tgt_spr: Sprite2D = _enemy_sprite(target_uid)
+	var impact := _enemy_impact(target_uid)
 	if skill_anim != "":
-		await _fx.play(skill_anim, _caster_sprite(), _enemy_impact(), _enemy_sprite)
+		await _fx.play_skill_fx(skill_anim, {
+			"caster": _caster_sprite(),
+			"target_pos": impact,
+			"target_sprite": tgt_spr,
+		})
 	else:
 		await _pause(0.35)
 	var blow: Dictionary = _Logic.strike(
@@ -931,15 +1152,18 @@ func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_an
 		atk_percent, skill_hit
 	)
 	if blow.hit:
-		_enemy_hp_val = _Logic.apply_damage(_enemy_hp_val, int(blow.amount))
-		await _fx.shake(_enemy_sprite)
-		await _show_hit(int(blow.amount), blow.crit, _enemy_impact())
+		var new_hp := _Logic.apply_damage(int(foe.hp), int(blow.amount))
+		Game.set_battle_enemy_hp(target_uid, new_hp)
+		await _fx.hit_react(tgt_spr)
+		await _show_hit(int(blow.amount), blow.crit, impact)
 		_log_label.text = _damage_line(int(blow.amount), blow.crit)
+		if new_hp <= 0:
+			_log_label.text = "打倒了%s！" % dname
 	else:
 		_log_label.text = "没有命中。"
 	_refresh()
 	await _pause(0.35)
-	if _enemy_hp_val <= 0:
+	if Game.living_battle_enemies().is_empty():
 		await _victory()
 		return
 	await _finish_player_action()
@@ -948,7 +1172,8 @@ func _run_player_strike(atk_percent: int, skill_hit: int, lead: String, skill_an
 func _finish_player_action() -> void:
 	_acted[_active] = true
 	_aim_item = ""
-	if _enemy_hp_val <= 0:
+	_aim_skill_id = ""
+	if Game.living_battle_enemies().is_empty():
 		await _victory()
 		return
 	if Game.battle_living_ids().is_empty():
@@ -968,40 +1193,53 @@ func _finish_player_action() -> void:
 func _enemy_turn() -> void:
 	_busy = true
 	_set_commands_enabled(false)
-	var living: Array = Game.battle_living_ids()
-	if living.is_empty():
-		await _defeat()
-		return
-	var target_id := str(living[0])
-	var sheet: Dictionary = Game.combat_sheet(target_id)
-	var pool: Dictionary = Game.member(target_id)
-	var foe: Dictionary = _foe()
-	_log_label.text = "%s发动了攻击！" % _foe_name()
-	await _pause(0.35)
-	var blow: Dictionary = _Logic.strike(
-		int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
-		str(foe.get("element", "")), str(sheet.element),
-		int(foe.get("hit", 0)), int(sheet.dodge),
-		_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule()
-	)
-	var hit_at := _ally_impact(target_id)
-	var ally_spr: Sprite2D = null
-	if _hero_sprites.has(target_id):
-		ally_spr = _hero_sprites[target_id]
-	if blow.hit:
-		pool.hp = _Logic.apply_damage(int(pool.hp), int(blow.amount))
-		Game.party[target_id] = pool
-		await _fx.shake(ally_spr)
-		await _show_hit(int(blow.amount), blow.crit, hit_at)
-		_log_label.text = _damage_line(int(blow.amount), blow.crit)
-		if int(pool.hp) <= 0:
-			Game.mark_battle_ko(target_id)
-			_log_label.text = "%s倒下了。" % str(pool.get("name", target_id))
-			_rebuild_cards()
-	else:
-		_log_label.text = "没有命中。"
-	_refresh()
-	await _pause(0.55)
+	var foes: Array = Game.living_battle_enemies()
+	foes.sort_custom(func(a, b): return int(a.get("slot", 0)) < int(b.get("slot", 0)))
+	var labels: Array = _Formation.display_names_for_enemies(foes)
+	for i in foes.size():
+		if Game.battle_living_ids().is_empty():
+			await _defeat()
+			return
+		var foe: Dictionary = foes[i]
+		## Re-read hp in case prior foe somehow changed list; skip dead.
+		var live := Game.battle_enemy_by_uid(str(foe.get("uid", "")))
+		if live.is_empty() or int(live.get("hp", 0)) <= 0:
+			continue
+		foe = live
+		var allies: Array = Game.battle_living_ids()
+		if allies.is_empty():
+			await _defeat()
+			return
+		var target_id := str(allies[randi() % allies.size()])
+		var sheet: Dictionary = Game.combat_sheet(target_id)
+		var pool: Dictionary = Game.member(target_id)
+		var dname := str(labels[i]) if i < labels.size() else str(foe.get("name", "?"))
+		_log_label.text = "%s发动了攻击！" % dname
+		await _pause(0.35)
+		var blow: Dictionary = _Logic.strike(
+			int(foe.atk), int(sheet.def), int(foe.get("crit", 0)), int(sheet.tough),
+			str(foe.get("element", "")), str(sheet.element),
+			int(foe.get("hit", 0)), int(sheet.dodge),
+			_GameData.crit_rule(), _GameData.hit_rule(), _GameData.element_rule()
+		)
+		var hit_at := _ally_impact(target_id)
+		var ally_spr: Sprite2D = null
+		if _hero_sprites.has(target_id):
+			ally_spr = _hero_sprites[target_id]
+		if blow.hit:
+			pool.hp = _Logic.apply_damage(int(pool.hp), int(blow.amount))
+			Game.party[target_id] = pool
+			await _fx.hit_react(ally_spr)
+			await _show_hit(int(blow.amount), blow.crit, hit_at)
+			_log_label.text = _damage_line(int(blow.amount), blow.crit)
+			if int(pool.hp) <= 0:
+				Game.mark_battle_ko(target_id)
+				_log_label.text = "%s倒下了。" % str(pool.get("name", target_id))
+				_rebuild_cards()
+		else:
+			_log_label.text = "没有命中。"
+		_refresh()
+		await _pause(0.45)
 	if Game.battle_living_ids().is_empty():
 		await _defeat()
 		return
@@ -1016,28 +1254,32 @@ func _enemy_turn() -> void:
 
 func _victory() -> void:
 	_mode = Mode.RESULT
-	var foe: Dictionary = _foe()
-	var nm := _foe_name()
-	Game.gold += int(foe.get("gold", 0))
+	var total_gold := 0
+	var total_exp := 0
+	var drop_notes: Array = []
+	for e in Game.battle_enemies:
+		total_gold += int(e.get("gold", 0))
+		total_exp += int(e.get("exp", 0))
+		var drop_id := str(e.get("drop_item", ""))
+		if drop_id != "" and (randi() % 100) < int(e.get("drop_rate", 100)):
+			var n := int(e.get("drop_count", 1))
+			Game.add_item(drop_id, n)
+			var idef: Dictionary = _GameData.item_by_id(drop_id)
+			drop_notes.append(str(idef.get("name", drop_id)))
+	Game.gold += total_gold
 	for id in Game.battle_line:
 		if Game.is_alive(str(id)):
-			Game.give_exp(str(id), int(foe.get("exp", 0)))
-	var drop_note := ""
-	var drop_id := str(foe.get("drop_item", ""))
-	if drop_id != "" and (randi() % 100) < int(foe.get("drop_rate", 100)):
-		var n := int(foe.get("drop_count", 1))
-		Game.add_item(drop_id, n)
-		var idef: Dictionary = _GameData.item_by_id(drop_id)
-		drop_note = str(idef.get("name", drop_id))
+			Game.give_exp(str(id), total_exp)
 	if not _wild:
 		Game.clear_minotaur()
-	Game.notify_battle_won(str(foe.get("id", Game.battle_monster_id)))
-	_log_label.text = "击败了%s！" % nm
+	Game.notify_battle_won(str(Game.battle_monster_id))
+	_log_label.text = "击败了%s！" % _encounter_lead_name()
 	await _pause(0.8)
+	var drop_note := "、".join(PackedStringArray(drop_notes)) if drop_notes.size() > 0 else ""
 	if drop_note != "":
-		_log_label.text = "获得 %d 金币、%d 点经验和%s。" % [int(foe.get("gold", 0)), int(foe.get("exp", 0)), drop_note]
+		_log_label.text = "获得 %d 金币、%d 点经验和%s。" % [total_gold, total_exp, drop_note]
 	else:
-		_log_label.text = "获得 %d 金币、%d 点经验。" % [int(foe.get("gold", 0)), int(foe.get("exp", 0))]
+		_log_label.text = "获得 %d 金币、%d 点经验。" % [total_gold, total_exp]
 	await _pause(1.1)
 	_close_battle()
 
@@ -1047,8 +1289,8 @@ func _defeat() -> void:
 	var before := Game.gold
 	Game.gold = _Logic.gold_after_defeat(Game.gold)
 	var lost := before - Game.gold
-	Game.notify_battle_lost(str(_foe().get("id", Game.battle_monster_id)))
-	_log_label.text = "你被%s击倒了。" % _foe_name()
+	Game.notify_battle_lost(str(Game.battle_monster_id))
+	_log_label.text = "你被%s击倒了。" % _encounter_lead_name()
 	await _pause(0.8)
 	_log_label.text = "金币失去一半（-%d）。你在南城门内醒来。" % lost
 	await _pause(1.0)

@@ -2,10 +2,13 @@ extends Node2D
 ## Loads any field/indoor map from Game.build_map and handles warps/doors/talk.
 
 const TileIds = preload("res://scripts/maps/tile_ids.gd")
+const MapZones = preload("res://scripts/maps/map_zones.gd")
 const _Follower = preload("res://scripts/actors/follower.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const FOLLOW_GAP := 3
 const FOLLOW_MAX := 16
+const TALL_GRASS_TAG := "高草"
 
 @onready var ground_layer: TileMapLayer = $Ground
 @onready var wild_fill: Sprite2D = $WildFill
@@ -23,7 +26,8 @@ var _warps: Dictionary = {}
 var _doors: Dictionary = {}
 var _talks: Dictionary = {}
 var _battles: Dictionary = {}
-var _tall: Dictionary = {} # Vector2i -> true
+var _zone_at: Dictionary = {} # Vector2i -> Array[String] tags
+var _tall: Dictionary = {} # Vector2i -> true (visual: cells tagged 高草)
 var _title: String = ""
 var _sparse: bool = false
 var _default_ground: int = TileIds.WILD
@@ -55,7 +59,6 @@ func _reload() -> void:
 	_doors = _data.doors
 	_talks = _data.talks
 	_battles = _data.get("battles", {})
-	_tall = _data.get("tall", {})
 	_sparse = not _data.paint_all_ground
 	_default_ground = int(_data.get("default_ground", TileIds.WILD))
 
@@ -66,6 +69,7 @@ func _reload() -> void:
 		_solid_grid = _data.solid
 		_solid_sparse = {}
 
+	_rebuild_zone_index()
 	_setup_tileset()
 	_paint_ground()
 	_spawn_buildings(_data.get("buildings", []))
@@ -124,12 +128,31 @@ func on_player_cell(cell: Vector2i) -> void:
 	_try_random_encounter(cell)
 
 
+func _rebuild_zone_index() -> void:
+	## Prefer declarative zones[]; legacy tall{} still accepted as 高草.
+	_zone_at = MapZones.index_from_zones(_data.get("zones", []))
+	for key in _data.get("tall", {}).keys():
+		var cell: Vector2i = key
+		if is_solid(cell):
+			continue
+		if not _zone_at.has(cell):
+			_zone_at[cell] = []
+		var tags: Array = _zone_at[cell]
+		if not tags.has(TALL_GRASS_TAG):
+			tags.append(TALL_GRASS_TAG)
+	## Drop tags on solid cells (walls / props) so zones stay walkable encounter areas.
+	var cleaned: Dictionary = {}
+	for cell in _zone_at.keys():
+		if is_solid(cell):
+			continue
+		cleaned[cell] = _zone_at[cell]
+	_zone_at = cleaned
+	_tall = MapZones.cells_with_tag(_zone_at, TALL_GRASS_TAG)
+
+
 func _zone_tags_at(cell: Vector2i) -> Array:
-	## Extensible cell tags. "高草" now; later e.g. "水面".
-	var tags: Array = []
-	if _tall.has(cell):
-		tags.append("高草")
-	return tags
+	## Tags drive monsters_for_zone (monster表「地图 区域名」).
+	return _zone_at.get(cell, [])
 
 
 func _try_random_encounter(cell: Vector2i) -> void:
@@ -280,7 +303,9 @@ func _update_follower_poses() -> void:
 		return
 	var line: Array = Game.deployed_ids()
 	var frame := 0
-	if player.moving:
+	if player.moving and player.has_method("walk_frame"):
+		frame = int(player.walk_frame())
+	elif player.moving:
 		frame = int(player.walk_t / Game.WALK_FRAME_SEC) % 4
 	for i in range(1, line.size()):
 		var id := str(line[i])
@@ -372,8 +397,8 @@ func _clear_entities_except_player() -> void:
 func _setup_tileset() -> void:
 	var tile_set := TileSet.new()
 	tile_set.tile_size = Vector2i(Game.TILE, Game.TILE)
-	for source_id in TileIds.PATHS.keys():
-		var tex: Texture2D = load(TileIds.PATHS[source_id])
+	for source_id in [TileIds.GRASS, TileIds.WILD, TileIds.COBBLE, TileIds.DIRT, TileIds.WATER, TileIds.WOOD]:
+		var tex: Texture2D = TileIds.texture(source_id)
 		if tex == null:
 			continue
 		var atlas := TileSetAtlasSource.new()
@@ -393,7 +418,7 @@ func _paint_ground() -> void:
 	ground_layer.clear()
 	if _sparse:
 		wild_fill.visible = true
-		var wild_tex: Texture2D = load(TileIds.PATHS[TileIds.WILD])
+		var wild_tex: Texture2D = TileIds.texture(TileIds.WILD)
 		wild_fill.texture = wild_tex
 		wild_fill.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		wild_fill.centered = false
@@ -427,7 +452,9 @@ func _paint_ground() -> void:
 func _spawn_buildings(buildings: Array) -> void:
 	for b in buildings:
 		var spr := Sprite2D.new()
-		spr.texture = load(b.tex)
+		var entry: Dictionary = b.duplicate()
+		entry["visual_kind"] = "building"
+		spr.texture = _Art.map_entry_texture(entry)
 		spr.centered = true
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		var max_w: float = b.w * Game.TILE + 8.0
@@ -445,20 +472,18 @@ func _spawn_buildings(buildings: Array) -> void:
 func _spawn_props(props: Array) -> void:
 	for p in props:
 		var spr := Sprite2D.new()
-		spr.texture = load(p.tex)
+		var entry: Dictionary = p.duplicate()
+		entry["visual_kind"] = "prop"
+		spr.texture = _Art.map_entry_texture(entry)
 		spr.centered = true
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		var foot := Vector2(p.x * Game.TILE + Game.TILE * 0.5, p.y * Game.TILE + Game.TILE)
 		spr.position = foot
 		if spr.texture:
-			var target_h := 64.0
-			var path := str(p.tex)
-			if path.ends_with("lamp.png"):
-				target_h = 64.0
-			elif path.ends_with("bush.png") or path.ends_with("barrel.png") or path.ends_with("bench.png") or path.ends_with("shelf.png") or path.ends_with("rack.png"):
-				target_h = 40.0
-			elif path.ends_with("tree.png") or path.ends_with("tree2.png"):
-				target_h = 96.0
+			## Prefer explicit scale_h from map data; visual-id hints are fallback only.
+			var target_h := float(p.get("scale_h", 0.0))
+			if target_h <= 0.0:
+				target_h = _prop_default_scale_h(str(p.get("visual", p.get("tex", ""))))
 			var s := minf(1.0, target_h / float(spr.texture.get_height()))
 			spr.scale = Vector2(s, s)
 			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
@@ -466,10 +491,24 @@ func _spawn_props(props: Array) -> void:
 		entities.add_child(spr)
 
 
+func _prop_default_scale_h(visual_or_path: String) -> float:
+	var key := visual_or_path.get_file().get_basename() if visual_or_path.contains("/") else visual_or_path
+	match key:
+		"bush", "barrel", "bench", "shelf", "rack":
+			return 40.0
+		"tree", "tree2":
+			return 96.0
+		_:
+			return 64.0
+
+
 func _spawn_npcs(npcs: Array) -> void:
 	for n in npcs:
 		var spr := Sprite2D.new()
-		spr.texture = load(n.tex)
+		var entry: Dictionary = n.duplicate()
+		if str(entry.get("monster_id", "")) == "" and str(entry.get("visual_kind", "")) == "":
+			entry["visual_kind"] = "npc"
+		spr.texture = _Art.map_entry_texture(entry)
 		spr.centered = true
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		var foot := Vector2(n.x * Game.TILE + Game.TILE * 0.5, n.y * Game.TILE + Game.TILE)
@@ -503,8 +542,8 @@ func _spawn_tall_grass() -> void:
 
 
 func _spawn_wall_visuals() -> void:
-	var wall_tex: Texture2D = load("res://assets/props/townwall.png")
-	var side_tex: Texture2D = load("res://assets/props/townwall-side.png")
+	var wall_tex: Texture2D = _Art.load_texture(_Art.wall_h_path())
+	var side_tex: Texture2D = _Art.load_texture(_Art.wall_v_path())
 	for x in range(2, 72):
 		_place_wall_h(Vector2i(x, 2), wall_tex)
 		if x < 34 or x > 37:

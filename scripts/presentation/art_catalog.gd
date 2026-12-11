@@ -1,0 +1,268 @@
+class_name ArtCatalog
+extends RefCounted
+## Single place for gameplay-id → asset path conventions.
+## Swap art packs by replacing assets/ and/or adjusting these path helpers.
+## Does not own combat, inventory, or story rules.
+
+
+const CHAR_DIR := "res://assets/characters/"
+const ICON_DIR := "res://assets/icons/"
+const TILE_DIR := "res://assets/tiles/"
+const FX_DIR := "res://assets/fx/"
+const BUILDING_DIR := "res://assets/buildings/"
+const PROP_DIR := "res://assets/props/"
+const UI_DIR := "res://assets/ui/"
+
+const _WALK_DIRS := ["down", "up", "right", "left"]
+const _WALK_SUFFIXES := ["", "-1", "", "-3"]
+
+## Map visual ids that live under props/ even when used as "buildings" (e.g. well).
+const _BUILDING_IN_PROPS := {
+	"well": true,
+}
+
+const _TILE_FILES := {
+	0: "grass.png", # TileIds.GRASS
+	1: "wild.png",
+	2: "cobble.png",
+	3: "dirt.png",
+	4: "water.png",
+	5: "wood.png",
+}
+
+const _FX_FILES := {
+	"jaws-open": "jaws-open.png",
+	"jaws-shut": "jaws-shut.png",
+	"clam": "clam.png",
+	"heart": "heart.png",
+	"water-jet": "water-jet.png",
+	"water-splash": "water-splash.png",
+	"rope": "rope.png",
+	"egg": "egg.png",
+	"hand": "hand.png",
+	"egg-crush": "egg-crush.png",
+	"spear": "spear.png",
+	"bandaid": "bandaid.png",
+}
+
+## Title / HUD UI stems under assets/ui/.
+const _UI_FILES := {
+	"cover": "cover.png",
+	"title-logo": "title-logo.png",
+	"title-btn": "title-btn.png",
+	"title-btn-on": "title-btn-on.png",
+	"title-cloud1": "title-cloud1.png",
+	"title-cloud2": "title-cloud2.png",
+	"title-cloud3": "title-cloud3.png",
+	"title-cloud4": "title-cloud4.png",
+	"title-leaf1": "title-leaf1.png",
+	"title-leaf2": "title-leaf2.png",
+	"title-leaf3": "title-leaf3.png",
+	"quest-book": "quest-book.png",
+}
+
+
+static func walk_prefix(member_id: String) -> String:
+	match member_id:
+		"ray":
+			return "ray"
+		"shadow":
+			return "shadow"
+		_:
+			return "zoro"
+
+
+static func walk_frame_paths(member_id: String) -> Dictionary:
+	## { "down": [path, ...], "up": ..., "right": ..., "left": ... }
+	var prefix := walk_prefix(member_id)
+	var out: Dictionary = {}
+	for dir in _WALK_DIRS:
+		var frames: Array = []
+		for suf in _WALK_SUFFIXES:
+			frames.append("%s%s-%s%s.png" % [CHAR_DIR, prefix, dir, suf])
+		out[dir] = frames
+	return out
+
+
+static func bust_path(member_id: String) -> String:
+	match member_id:
+		"ray":
+			return CHAR_DIR + "ray-bust.png"
+		"shadow":
+			return CHAR_DIR + "shadow-bust.png"
+		_:
+			return CHAR_DIR + "zoro-bust.png"
+
+
+static func battle_art_path(member_id: String) -> String:
+	match member_id:
+		"ray":
+			return CHAR_DIR + "ray-battle.png"
+		"shadow":
+			return CHAR_DIR + "shadow-battle.png"
+		_:
+			return CHAR_DIR + "zoro-battle.png"
+
+
+static func monster_art_path(monster_id: String) -> String:
+	for ext in ["png", "jpg", "jpeg", "webp"]:
+		var path := "%s%s.%s" % [CHAR_DIR, monster_id, ext]
+		if _exists(path):
+			return path
+	var fallback := CHAR_DIR + "minotaur.png"
+	if _exists(fallback):
+		return fallback
+	return ""
+
+
+static func icon_path(item_id: String) -> String:
+	## Plain item/gear icon by id. Skill books use skillbook_icon_path(grade).
+	var path := "%s%s.png" % [ICON_DIR, item_id]
+	if _exists(path):
+		return path
+	return ""
+
+
+static func skillbook_icon_path(grade: int) -> String:
+	var g := clampi(grade, 1, 4)
+	return "%sskillbook%d.png" % [ICON_DIR, g]
+
+
+static func tile_path(tile_id: int) -> String:
+	var file := str(_TILE_FILES.get(tile_id, ""))
+	if file.is_empty():
+		return ""
+	return TILE_DIR + file
+
+
+static func tile_ids() -> Array:
+	return _TILE_FILES.keys()
+
+
+static func fx_path(fx_key: String) -> String:
+	var file := str(_FX_FILES.get(fx_key, ""))
+	if file.is_empty():
+		return ""
+	return FX_DIR + file
+
+
+static func ui_path(ui_key: String) -> String:
+	var file := str(_UI_FILES.get(ui_key, ""))
+	if file.is_empty():
+		return ""
+	return UI_DIR + file
+
+
+static func ui_texture(ui_key: String) -> Texture2D:
+	return load_texture(ui_path(ui_key))
+
+
+static func title_cloud_paths() -> Array:
+	return [ui_path("title-cloud1"), ui_path("title-cloud2"), ui_path("title-cloud3"), ui_path("title-cloud4")]
+
+
+static func title_leaf_paths() -> Array:
+	return [ui_path("title-leaf1"), ui_path("title-leaf2"), ui_path("title-leaf3")]
+
+
+static func building_path(visual_id: String) -> String:
+	## Stem only, e.g. "castle", "house-b", "eastkeep". Well resolves under props/.
+	if visual_id.is_empty():
+		return ""
+	if _BUILDING_IN_PROPS.get(visual_id, false):
+		return prop_path(visual_id)
+	var path := "%s%s.png" % [BUILDING_DIR, visual_id]
+	if _exists(path):
+		return path
+	return ""
+
+
+static func prop_path(visual_id: String) -> String:
+	if visual_id.is_empty():
+		return ""
+	var path := "%s%s.png" % [PROP_DIR, visual_id]
+	if _exists(path):
+		return path
+	return ""
+
+
+static func npc_sprite_path(visual_id: String) -> String:
+	## Standing field NPC art (not walk frames / bust / battle).
+	if visual_id.is_empty():
+		return ""
+	for ext in ["png", "jpg", "jpeg", "webp"]:
+		var path := "%s%s.%s" % [CHAR_DIR, visual_id, ext]
+		if _exists(path):
+			return path
+	return ""
+
+
+static func wall_h_path() -> String:
+	return PROP_DIR + "townwall.png"
+
+
+static func wall_v_path() -> String:
+	return PROP_DIR + "townwall-side.png"
+
+
+static func map_entry_path(entry: Dictionary) -> String:
+	## Resolve a building / prop / npc dict to a texture path.
+	## Prefer visual / monster_id; keep legacy full `tex` for compatibility.
+	var legacy := str(entry.get("tex", ""))
+	if legacy.begins_with("res://"):
+		return legacy
+	var mid := str(entry.get("monster_id", ""))
+	if mid != "":
+		return monster_art_path(mid)
+	var visual := str(entry.get("visual", ""))
+	if visual.is_empty() and legacy != "" and not legacy.begins_with("res://"):
+		visual = legacy
+	if visual.is_empty():
+		return ""
+	var kind := str(entry.get("visual_kind", entry.get("kind", "")))
+	match kind:
+		"building":
+			return building_path(visual)
+		"prop":
+			return prop_path(visual)
+		"npc", "character":
+			return npc_sprite_path(visual)
+		_:
+			pass
+	## Infer by folder probe order when kind omitted.
+	var p := building_path(visual)
+	if p != "":
+		return p
+	p = prop_path(visual)
+	if p != "":
+		return p
+	p = npc_sprite_path(visual)
+	if p != "":
+		return p
+	return ""
+
+
+static func map_entry_texture(entry: Dictionary) -> Texture2D:
+	return load_texture(map_entry_path(entry))
+
+
+static func load_texture(path: String) -> Texture2D:
+	if path.is_empty():
+		return null
+	if not _exists(path):
+		return null
+	var abs_path := ProjectSettings.globalize_path(path)
+	var ext := path.get_extension().to_lower()
+	## Raster sources: load pixels directly so a stale .ctex cannot break UI (quest-book).
+	if ext in ["png", "jpg", "jpeg", "webp"] and FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	var tex = load(path)
+	if tex is Texture2D:
+		return tex
+	return null
+
+
+static func _exists(path: String) -> bool:
+	return ResourceLoader.exists(path) or FileAccess.file_exists(path)

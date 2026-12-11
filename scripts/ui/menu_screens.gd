@@ -3,8 +3,8 @@ extends CanvasLayer
 
 const _Ui = preload("res://scripts/ui/ui_style.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
-const _Save = preload("res://scripts/ui/save_system.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
+const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 
 enum Kind { NONE, BAG, PARTY, GEAR, SKILLS, SHOP }
 
@@ -288,20 +288,6 @@ func _set_quality_icon_bg(bg: ColorRect, key: String) -> void:
 	bg.color = _GameData.quality_frame(key) if key != "" else Color(26.0 / 255.0, 18.0 / 255.0, 12.0 / 255.0, 0.55)
 
 
-func _bust_atlas(path: String) -> AtlasTexture:
-	var src: Texture2D = load(path)
-	var atlas := AtlasTexture.new()
-	atlas.atlas = src
-	if src == null:
-		return atlas
-	var side := int(round(float(src.get_width()) * 0.78))
-	if side > src.get_height():
-		side = src.get_height()
-	var sx := maxi(0, int(round((src.get_width() - side) / 2.0)))
-	atlas.region = Rect2(sx, 0, side, side)
-	return atlas
-
-
 func _add_portrait(parent: Control, id: String, x: float, y: float, size: float) -> void:
 	var frame := ColorRect.new()
 	frame.color = Color("e6c36a")
@@ -316,7 +302,7 @@ func _add_portrait(parent: Control, id: String, x: float, y: float, size: float)
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(inner)
 	var tex := TextureRect.new()
-	tex.texture = _bust_atlas(_Save.bust_path(id))
+	tex.texture = _ActorVisual.bust_atlas_for(id)
 	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex.stretch_mode = TextureRect.STRETCH_SCALE
 	tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -554,14 +540,15 @@ func _draw_party_main(bg: Panel) -> void:
 	fig.clip_contents = true
 	fig.add_theme_stylebox_override("panel", _Ui.button_style(false))
 	bg.add_child(fig)
-	var bust := TextureRect.new()
-	bust.texture = load(_Save.bust_path(selected_id))
-	bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	bust.position = Vector2(10, 10)
-	bust.size = Vector2(248, 448)
-	fig.add_child(bust)
+	# Front portrait: full *-bust.png (legacy party figure). Not battle back-view, not face crop.
+	var fig_tex := TextureRect.new()
+	fig_tex.texture = _ActorVisual.bust_texture_for(selected_id)
+	fig_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fig_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fig_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	fig_tex.position = Vector2(10, 10)
+	fig_tex.size = Vector2(248, 448)
+	fig.add_child(fig_tex)
 
 	var deploy_label := "已死亡" if int(selected.hp) <= 0 else ("卸下" if bool(Game.deployed.get(selected_id, false)) else "出战")
 	var deploy_idx := _nav.size()
@@ -737,7 +724,7 @@ func _refresh_gear() -> void:
 	var face_band := 118.0
 	var doll_h := left_h - face_band
 	var bust := TextureRect.new()
-	bust.texture = load(_Save.bust_path(_gear_who))
+	bust.texture = _ActorVisual.bust_atlas_for(_gear_who)
 	bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1255,7 +1242,7 @@ func _show_shop_preview(preview) -> void:
 	if kind == "member":
 		var mid := str(preview.get("id", ""))
 		var m: Dictionary = Game.member(mid)
-		_shop_icon.texture = _bust_atlas(_Save.bust_path(mid))
+		_shop_icon.texture = _ActorVisual.bust_atlas_for(mid)
 		_set_quality_icon_bg(_shop_icon_bg, "")
 		_shop_detail_title.text = str(m.get("name", mid))
 		var sheet: Dictionary = Game.combat_sheet(mid)

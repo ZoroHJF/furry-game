@@ -1,5 +1,7 @@
 class_name TileIds
 extends RefCounted
+## Logical ground tile ids. Texture paths live in ArtCatalog.
+
 
 const GRASS := 0
 const WILD := 1
@@ -8,11 +10,12 @@ const DIRT := 3
 const WATER := 4
 const WOOD := 5
 
-const PATHS := {
-	GRASS: "res://assets/tiles/grass.png",
-	WILD: "res://assets/tiles/wild.png",
-	COBBLE: "res://assets/tiles/cobble.png",
-	DIRT: "res://assets/tiles/dirt.png",
-	WATER: "res://assets/tiles/water.png",
-	WOOD: "res://assets/tiles/wood.png",
-}
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
+
+
+static func path(tile_id: int) -> String:
+	return _Art.tile_path(tile_id)
+
+
+static func texture(tile_id: int) -> Texture2D:
+	return _Art.load_texture(_Art.tile_path(tile_id))
