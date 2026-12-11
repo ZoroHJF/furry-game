@@ -8,6 +8,7 @@
 
 ## 已完成
 
+- 2026-12-11 怪物 AI 阶段 B：`battle_ai_context.gd` 集火 + 治疗预订；四性格权重拉开；support 可奶残血友方怪且不重复预订。示范 AI：support/tactical/defensive/aggressive。探针 `probe_monster_ai` PASS。
 - 2026-12-11 怪物 AI 阶段 A：`monster_ai.gd` 效用评分选技能/目标；战术目标按玩家**出战技能**（回复/增益/减益）判定，不用特性；怪物表 `AI类型`；overlay 只执行计划。阶段 C 将优先实装增益/减益状态结算。探针 `probe_monster_ai` PASS。
 - 2026-12-11 怪物技能字段：怪物表新增「行动次数 / 技能 / 冷却除数」；现有怪行动次数=1；导出 `acts`/`skills`/`cd_divisor`；敌方回合按行动次数多次出手，就绪技能可放（不扣 MP），冷却=`ceil(MP/除数)` 且按怪回合倒数。无头 `probe_monster_skills` PASS。填法见 `docs/DATA_EXPORT.md`。
 - 2026-12-11 商店购买：消耗品先数量弹窗（◀数量▶，默认 1，上限=金币可买件数）再二次确认；装备/技能书跳过数量、直接确认买 1。`Game.buy_item(id, count)`。教堂新增「休息」：100 金币回复出战存活成员全部 HP/MP。无头 `probe_shop` / `probe_shop_buy_ui` / `probe_close_x` / `probe_menus` PASS。预览稿 `docs/mockups/shop-qty-popup-preview.html`。

@@ -2,6 +2,7 @@ class_name MonsterAI
 extends RefCounted
 ## Utility-style monster decision: scores (action, target) pairs and returns a plan.
 ## Does not apply damage, FX, or cooldowns — battle_overlay executes the plan.
+## Phase B: personality weights + BattleAiContext (focus fire / heal reserve).
 
 const _GameData = preload("res://scripts/data/game_data.gd")
 
@@ -76,9 +77,32 @@ static func _is_heal_skill(skill_id: String, sk: Dictionary) -> bool:
 	return false
 
 
-## snapshot keys used: party living ids via Game; optional context (phase B).
+static func _ctx_focus(context) -> String:
+	if context == null:
+		return ""
+	if typeof(context) == TYPE_DICTIONARY:
+		return str(context.get("focus_id", ""))
+	if context is Object and context.get("focus_id") != null:
+		return str(context.focus_id)
+	return ""
+
+
+static func _ctx_heal_reserved(context, foe_uid: String) -> bool:
+	if context == null:
+		return false
+	if typeof(context) == TYPE_DICTIONARY:
+		var hr = context.get("heal_reserved", {})
+		if typeof(hr) == TYPE_DICTIONARY:
+			return bool(hr.get(foe_uid, false))
+		return false
+	if context is Object and context.has_method("is_heal_reserved"):
+		return bool(context.is_heal_reserved(foe_uid))
+	return false
+
+
 ## Returns { action: "attack"|"skill", skill_id, target_id, score, reason }.
-static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context: Dictionary = {}) -> Dictionary:
+## target_id: party member id for attacks; foe uid for heals.
+static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context = null) -> Dictionary:
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
@@ -88,11 +112,12 @@ static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context: 
 	if noise_cap <= 0:
 		noise_cap = noise_for_rank(int(foe.get("rank", 1)))
 	var last_skill := str(foe.get("last_skill_id", ""))
+	var focus := _ctx_focus(context)
 	var candidates: Array = []
 
 	# Basic attacks vs each living party member.
 	for pid in Game.battle_living_ids():
-		var score := _score_attack(foe, str(pid), ai, false, "")
+		var score := _score_attack(foe, str(pid), ai, false, "", focus)
 		score += rng.randi_range(0, maxi(0, noise_cap))
 		candidates.append({
 			"action": "attack",
@@ -109,21 +134,25 @@ static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context: 
 			continue
 		var skill_id := str(sid)
 		if _is_heal_skill(skill_id, sk) or str(sk.get("target", "enemy")) == "self":
-			var hs := _score_heal(foe, skill_id, sk, ai)
-			if last_skill == skill_id:
-				hs -= 15
-			hs += rng.randi_range(0, maxi(0, noise_cap))
-			candidates.append({
-				"action": "skill",
-				"skill_id": skill_id,
-				"target_id": uid, # self
-				"score": hs,
-				"reason": "heal_self",
-			})
+			# Self + living ally foes (support/defensive prefer allies in need).
+			var heal_targets: Array = _heal_target_foes(foe, ai)
+			for ht in heal_targets:
+				var tuid := str(ht.get("uid", ""))
+				var hs := _score_heal_on(foe, ht, skill_id, sk, ai, context)
+				if last_skill == skill_id:
+					hs -= 15
+				hs += rng.randi_range(0, maxi(0, noise_cap))
+				candidates.append({
+					"action": "skill",
+					"skill_id": skill_id,
+					"target_id": tuid,
+					"score": hs,
+					"reason": "heal" if tuid == uid else "heal_ally",
+				})
 			continue
 		# Offensive / status vs party.
 		for pid2 in Game.battle_living_ids():
-			var ss := _score_attack(foe, str(pid2), ai, true, skill_id)
+			var ss := _score_attack(foe, str(pid2), ai, true, skill_id, focus)
 			ss += _skill_base_bonus(skill_id, sk, ai)
 			if last_skill == skill_id:
 				ss -= 15
@@ -141,11 +170,26 @@ static func decide(foe: Dictionary, rng: RandomNumberGenerator = null, context: 
 
 	candidates.sort_custom(func(a, b): return float(a.score) > float(b.score))
 	last_debug = candidates.slice(0, mini(5, candidates.size()))
-	var best: Dictionary = candidates[0]
-	# Soft focus hint for phase B (ignored if empty).
-	if context.has("focus_id") and str(context.focus_id) != "":
-		pass
-	return best
+	return candidates[0]
+
+
+## Who may receive a heal from this foe under current AI type.
+static func _heal_target_foes(self_foe: Dictionary, ai: String) -> Array:
+	var self_uid := str(self_foe.get("uid", ""))
+	var out: Array = []
+	# Always can consider self.
+	out.append(self_foe)
+	if ai == "aggressive":
+		return out
+	# Support / defensive / tactical: also injured allies.
+	for e in Game.living_battle_enemies():
+		var ouid := str(e.get("uid", ""))
+		if ouid == self_uid:
+			continue
+		if _hp_ratio_foe(e) >= 0.99:
+			continue
+		out.append(e)
+	return out
 
 
 static func _hp_ratio_member(member_id: String) -> float:
@@ -160,7 +204,14 @@ static func _hp_ratio_foe(foe: Dictionary) -> float:
 	return float(foe.get("hp", 0)) / float(mx)
 
 
-static func _score_attack(foe: Dictionary, target_id: String, ai: String, is_skill: bool, skill_id: String) -> float:
+static func _score_attack(
+	foe: Dictionary,
+	target_id: String,
+	ai: String,
+	is_skill: bool,
+	_skill_id: String,
+	focus: String
+) -> float:
 	var score := 30.0
 	if is_skill:
 		score = 40.0
@@ -174,40 +225,65 @@ static func _score_attack(foe: Dictionary, target_id: String, ai: String, is_ski
 	if is_tactical_target(target_id):
 		score += 20.0
 		if ai == "tactical":
-			score += 25.0
+			score += 35.0
+	# Pack focus (phase B).
+	if focus != "" and focus == target_id:
+		score += 28.0
+		if ai == "aggressive":
+			score += 8.0
+
 	match ai:
 		"aggressive":
-			score += 8.0
+			score += 12.0
 			if ratio < 0.4:
-				score += 10.0
+				score += 18.0
+		"tactical":
+			score += 4.0
 		"support":
-			score -= 10.0
+			score -= 18.0
 		"defensive":
-			if _hp_ratio_foe(foe) < 0.4:
-				score -= 15.0
+			if _hp_ratio_foe(foe) < 0.45:
+				score -= 22.0
+			elif is_tactical_target(target_id) or ratio < 0.35:
+				score += 12.0
 		_:
 			pass
-	# Phase-B focus bias if present on foe runtime (optional).
-	if str(foe.get("focus_bias_id", "")) == target_id:
-		score += 18.0
 	return score
 
 
 static func _skill_base_bonus(skill_id: String, sk: Dictionary, ai: String) -> float:
 	var bonus := float(int(sk.get("atk_percent", 0))) / 10.0
 	var kind := str(sk.get("kind", ""))
-	if kind.find("变化") >= 0 or _skill_is_support_or_control(skill_id):
+	var control := kind.find("变化") >= 0 or _skill_is_support_or_control(skill_id)
+	if control and not _is_heal_skill(skill_id, sk):
 		if ai == "tactical":
-			bonus += 20.0
+			bonus += 28.0
+		elif ai == "support":
+			bonus += 8.0
 		else:
 			bonus += 5.0
+	if ai == "aggressive" and int(sk.get("atk_percent", 0)) >= 200:
+		bonus += 15.0
 	return bonus
 
 
-static func _score_heal(foe: Dictionary, skill_id: String, sk: Dictionary, ai: String) -> float:
-	var ratio := _hp_ratio_foe(foe)
+static func _score_heal_on(
+	caster: Dictionary,
+	target_foe: Dictionary,
+	_skill_id: String,
+	_sk: Dictionary,
+	ai: String,
+	context
+) -> float:
+	var tuid := str(target_foe.get("uid", ""))
+	var self_uid := str(caster.get("uid", ""))
+	var ratio := _hp_ratio_foe(target_foe)
 	if ratio >= 0.99:
 		return -100.0
+	# Another monster already reserved healing this ally.
+	if _ctx_heal_reserved(context, tuid):
+		return -90.0
+
 	var score := 20.0
 	if ratio < 0.3:
 		score += 90.0
@@ -217,15 +293,38 @@ static func _score_heal(foe: Dictionary, skill_id: String, sk: Dictionary, ai: S
 		score += 25.0
 	else:
 		score += 5.0
+
+	var is_self := tuid == self_uid
+	if not is_self:
+		# Ally heal: support/defensive only get meaningful scores.
+		match ai:
+			"support":
+				score += 20.0
+			"defensive":
+				score += 12.0
+			"tactical":
+				score -= 5.0
+			"aggressive":
+				score -= 40.0
+			_:
+				score -= 10.0
+		# Prefer healing the most injured ally.
+		if ratio < 0.35:
+			score += 10.0
+
 	match ai:
 		"support":
-			score += 25.0
+			score += 30.0
 		"defensive":
-			score += 15.0
+			score += 20.0
+			if is_self and ratio < 0.45:
+				score += 15.0
 		"aggressive":
-			score -= 25.0
+			score -= 35.0
+			if not is_self:
+				score -= 20.0
 		"tactical":
-			score -= 10.0
+			score -= 12.0
 		_:
 			pass
 	return score

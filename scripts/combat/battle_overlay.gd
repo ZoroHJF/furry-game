@@ -11,6 +11,7 @@ const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 const _Formation = preload("res://scripts/combat/battle_formation.gd")
 const _MonsterAI = preload("res://scripts/combat/monster_ai.gd")
+const _BattleAiContext = preload("res://scripts/combat/battle_ai_context.gd")
 
 const SCENE_H := 500
 const CARD_AREA_W := 760.0
@@ -53,6 +54,7 @@ var _aim_skill_id: String = ""
 var _party_slots: Dictionary = {} # slot -> member_id
 var _card_ui: Dictionary = {} # id -> {panel, name, hp_bar, mp_bar, hp_text, mp_text}
 var _enemy_hp_rows: Dictionary = {} # uid -> {name, fill, enum, inner_w}
+var _ai_ctx = _BattleAiContext.new()
 
 
 func _ready() -> void:
@@ -1196,6 +1198,7 @@ func _finish_player_action() -> void:
 func _enemy_turn() -> void:
 	_busy = true
 	_set_commands_enabled(false)
+	_ai_ctx.clear()
 	var foes: Array = Game.living_battle_enemies()
 	foes.sort_custom(func(a, b): return int(a.get("slot", 0)) < int(b.get("slot", 0)))
 	var labels: Array = _Formation.display_names_for_enemies(foes)
@@ -1240,10 +1243,18 @@ func _enemy_one_action(foe: Dictionary, dname: String) -> void:
 	var uid := str(foe.get("uid", ""))
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var plan: Dictionary = _MonsterAI.decide(foe, rng, {})
+	var plan: Dictionary = _MonsterAI.decide(foe, rng, _ai_ctx)
 	var action := str(plan.get("action", "attack"))
 	var skill_id := str(plan.get("skill_id", ""))
 	var target_id := str(plan.get("target_id", ""))
+	var reason := str(plan.get("reason", ""))
+	## Light teamwork: first damaging pick sets pack focus; heals reserve the ally.
+	if reason == "heal" or reason == "heal_ally":
+		_ai_ctx.reserve_heal(target_id)
+	elif target_id != "" and Game.battle_living_ids().has(target_id):
+		var ai_type := _MonsterAI.normalize_ai(str(foe.get("ai", "aggressive")))
+		if ai_type == "aggressive" or ai_type == "tactical" or ai_type == "defensive":
+			_ai_ctx.reserve_focus(target_id)
 	if action == "skill" and skill_id != "":
 		await _enemy_use_skill(foe, dname, skill_id, target_id)
 		Game.update_battle_enemy(uid, {"last_skill_id": skill_id})
@@ -1290,27 +1301,36 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String, target_i
 	var anim := str(sk.get("anim", ""))
 	var caster: Sprite2D = _enemy_sprite(uid)
 
-	# Heal / self: restore own HP (no MP spend).
+	# Heal: restore HP on planned foe (self or ally). No MP spend.
 	if target_mode == "self" or kind.find("治疗") >= 0 or kind.find("回复") >= 0 or kind.find("heal") >= 0:
+		var heal_uid := target_id if target_id != "" else uid
+		var heal_foe: Dictionary = Game.battle_enemy_by_uid(heal_uid)
+		if heal_foe.is_empty() or int(heal_foe.get("hp", 0)) <= 0:
+			heal_uid = uid
+			heal_foe = foe
+		var heal_name := str(heal_foe.get("name", heal_uid))
 		_log_label.text = "%s使出了%s！" % [dname, str(sk.get("name", skill_id))]
 		await _pause(0.2)
-		var impact := _enemy_impact(uid)
+		var impact := _enemy_impact(heal_uid)
+		var heal_spr: Sprite2D = _enemy_sprite(heal_uid)
 		await _fx.play_skill_fx(anim if anim != "" else "bandage", {
 			"caster": caster,
 			"target_pos": impact,
-			"target_sprite": caster,
+			"target_sprite": heal_spr,
 		})
-		var max_hp := int(foe.get("max_hp", 1))
-		var before := int(foe.get("hp", 0))
+		var max_hp := int(heal_foe.get("max_hp", 1))
+		var before := int(heal_foe.get("hp", 0))
 		var heal_amt := int(floor(float(max_hp) * 0.25))
-		# Prefer table heal effect if present.
 		for fx in _GameData.skill_effects_of(skill_id):
 			if typeof(fx) == TYPE_DICTIONARY and str(fx.get("effect", "")) == "heal" and str(fx.get("param", "")) == "maxHpPercent":
 				heal_amt = int(floor(float(max_hp) * float(int(fx.get("value", 25))) / 100.0))
 				break
 		var new_hp := mini(max_hp, before + heal_amt)
-		Game.set_battle_enemy_hp(uid, new_hp)
-		_log_label.text = "%s回复了 %d 点生命。" % [dname, new_hp - before]
+		Game.set_battle_enemy_hp(heal_uid, new_hp)
+		if heal_uid == uid:
+			_log_label.text = "%s回复了 %d 点生命。" % [dname, new_hp - before]
+		else:
+			_log_label.text = "%s为%s回复了 %d 点生命。" % [dname, heal_name, new_hp - before]
 		return
 
 	# Offensive / status aimed at party.

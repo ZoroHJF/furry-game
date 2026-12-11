@@ -117,6 +117,74 @@ func _run() -> void:
 		ok = false
 		lines.append("FAIL ready skills should be empty when all on CD")
 
+	# --- Phase B: focus fire + heal reserve ---
+	var BattleAiContext = load("res://scripts/combat/battle_ai_context.gd")
+	var ctx = BattleAiContext.new()
+	ctx.reserve_focus("zoro")
+	g.update_battle_enemy(str(foe.uid), {
+		"hp": int(foe.max_hp),
+		"ai": "aggressive",
+		"skills": ["jnshuiqiang"],
+		"skill_cd": {"jnshuiqiang": 0},
+	})
+	foe = g.battle_enemy_by_uid(str(foe.uid))
+	# Raise ray/shadow also low so focus bias is the differentiator vs random low-HP.
+	r.hp = maxi(1, int(floor(float(rs.max_hp) * 0.15)))
+	g.party.ray = r
+	sh.hp = maxi(1, int(floor(float(ss.max_hp) * 0.15)))
+	g.party.shadow = sh
+	rng.seed = 11
+	var focus_picks := 0
+	for fi in 30:
+		var pf: Dictionary = MonsterAI.decide(foe, rng, ctx)
+		if str(pf.get("target_id", "")) == "zoro":
+			focus_picks += 1
+	lines.append("focus_bias zoro_picks=%d/30" % focus_picks)
+	if focus_picks < 18:
+		ok = false
+		lines.append("FAIL focus_id should pull attacks onto zoro")
+
+	# Two supports: second should not heal same reserved ally.
+	g.battle_enemies = [
+		{
+			"uid": "e1", "id": "pinru", "name": "A", "hp": 20, "max_hp": 100,
+			"atk": 10, "def": 5, "crit": 0, "tough": 0, "hit": 0, "dodge": 0,
+			"element": "", "acts": 1, "skills": ["jnjinjibaoza"], "cd_divisor": 5,
+			"skill_cd": {"jnjinjibaoza": 0}, "ai": "support", "rank": 2, "last_skill_id": "",
+		},
+		{
+			"uid": "e2", "id": "shixian", "name": "B", "hp": 90, "max_hp": 100,
+			"atk": 10, "def": 5, "crit": 0, "tough": 0, "hit": 0, "dodge": 0,
+			"element": "", "acts": 1, "skills": ["jnjinjibaoza"], "cd_divisor": 5,
+			"skill_cd": {"jnjinjibaoza": 0}, "ai": "support", "rank": 2, "last_skill_id": "",
+		},
+	]
+	var ctx2 = BattleAiContext.new()
+	var a: Dictionary = g.battle_enemy_by_uid("e1")
+	var b: Dictionary = g.battle_enemy_by_uid("e2")
+	rng.seed = 5
+	var plan_a: Dictionary = MonsterAI.decide(a, rng, ctx2)
+	lines.append("support A plan=%s target=%s" % [plan_a.get("skill_id", ""), plan_a.get("target_id", "")])
+	if str(plan_a.get("skill_id", "")) == "jnjinjibaoza":
+		ctx2.reserve_heal(str(plan_a.get("target_id", "")))
+	rng.seed = 5
+	var plan_b: Dictionary = MonsterAI.decide(b, rng, ctx2)
+	lines.append("support B plan=%s target=%s reserved=%s" % [
+		plan_b.get("skill_id", ""), plan_b.get("target_id", ""), str(ctx2.heal_reserved)
+	])
+	# B should not heal e1 if A already reserved e1 heal.
+	if ctx2.is_heal_reserved("e1") and str(plan_b.get("skill_id", "")) == "jnjinjibaoza" and str(plan_b.get("target_id", "")) == "e1":
+		ok = false
+		lines.append("FAIL second support should not double-heal reserved e1")
+
+	# Exported AI diversity
+	var pin: Dictionary = GameData.monster_by_id("pinru")
+	var ail: Dictionary = GameData.monster_by_id("aili")
+	lines.append("export pinru.ai=%s aili.ai=%s" % [pin.get("ai", "?"), ail.get("ai", "?")])
+	if str(pin.get("ai", "")) != "support" or str(ail.get("ai", "")) != "tactical":
+		ok = false
+		lines.append("FAIL expected pinru=support aili=tactical in export")
+
 	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
 	for line in lines:
 		print(line)
