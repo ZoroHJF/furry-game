@@ -7,9 +7,11 @@ const RoyalKeepPilot = preload("res://scripts/maps/royal_keep_pilot.gd")
 const _Follower = preload("res://scripts/actors/follower.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _Art = preload("res://scripts/presentation/art_catalog.gd")
+const DayNight = preload("res://scripts/presentation/day_night.gd")
 const FOLLOW_GAP := 3
 const FOLLOW_MAX := 16
 const TALL_GRASS_TAG := "高草"
+const ATMOSPHERE_REFRESH_SEC := 30.0
 
 @onready var ground_layer: TileMapLayer = $Ground
 @onready var ground_royal: TileMapLayer = $GroundRoyal
@@ -36,6 +38,11 @@ var _default_ground: int = TileIds.WILD
 var _follow_trail: Array = [] # {x, y, dir}
 var _followers: Dictionary = {} # member_id -> follower node
 var _tiled_root: Node2D = null
+var _atmosphere: CanvasModulate = null
+var _atmosphere_tick: float = 0.0
+var _light_root: Node2D = null
+var _point_lights: Array = []
+var _light_tex: Texture2D = null
 ## Tile layers that must Y-sort with the player (walls/faces). Parent: Entities.
 const TILED_OCCLUSION_LAYERS := {
 	"wall": true,
@@ -52,11 +59,16 @@ func _ready() -> void:
 	Game.map_reload_requested.connect(_reload)
 	Game.minotaur_cleared.connect(_on_minotaur_cleared)
 	Game.party_changed.connect(_on_party_changed)
+	_ensure_atmosphere()
 	_reload()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_follower_poses()
+	_atmosphere_tick += delta
+	if _atmosphere_tick >= ATMOSPHERE_REFRESH_SEC:
+		_atmosphere_tick = 0.0
+		_apply_atmosphere()
 
 
 func _reload() -> void:
@@ -83,10 +95,12 @@ func _reload() -> void:
 
 	_rebuild_zone_index()
 	_clear_tiled_root()
+	_clear_tiled_lights()
 	if bool(_data.get("use_tiled_town", false)):
 		_setup_tileset()
 		_paint_tiled_town()
 		_spawn_tiled_things(_data.get("tiled_things", []))
+		_spawn_tiled_lights(_data.get("tiled_lights", []))
 		_spawn_npcs(_data.get("npcs", []))
 	else:
 		_setup_tileset()
@@ -105,6 +119,7 @@ func _reload() -> void:
 	player.setup(self, spawn, Game.pending_facing)
 	_seed_follow()
 	_sync_followers()
+	_apply_atmosphere()
 	_update_debug(spawn)
 	if hint_label:
 		hint_label.text = "WASD 移动 · Z 交谈/进门/开战 · X 菜单 · 南门出城"
@@ -406,7 +421,135 @@ func _trigger_warp(w: Dictionary) -> void:
 
 func _update_debug(cell: Vector2i) -> void:
 	if debug_label:
-		debug_label.text = "%s  %d, %d" % [_title, cell.x, cell.y]
+		var indoor := bool(_data.get("indoor", false))
+		debug_label.text = "%s  %d, %d  ·  %s" % [_title, cell.x, cell.y, DayNight.debug_suffix(indoor)]
+
+
+func _ensure_atmosphere() -> void:
+	if _atmosphere != null and is_instance_valid(_atmosphere):
+		return
+	_atmosphere = CanvasModulate.new()
+	_atmosphere.name = "DayNightModulate"
+	add_child(_atmosphere)
+
+
+func _apply_atmosphere() -> void:
+	_ensure_atmosphere()
+	var indoor := bool(_data.get("indoor", false)) if not _data.is_empty() else false
+	if _data.is_empty():
+		_atmosphere.color = DayNight.COLOR_DAY
+	else:
+		_atmosphere.color = DayNight.color_for_map(indoor)
+	_apply_light_energy(indoor)
+
+
+func _apply_light_energy(indoor: bool) -> void:
+	var mult := DayNight.light_energy_for_map(indoor)
+	for pl in _point_lights:
+		if pl == null or not is_instance_valid(pl):
+			continue
+		var base := float(pl.get_meta("base_energy", 1.0))
+		pl.energy = base * mult
+		pl.enabled = mult > 0.01
+
+
+func _clear_tiled_lights() -> void:
+	_point_lights.clear()
+	if _light_root != null and is_instance_valid(_light_root):
+		_light_root.queue_free()
+	_light_root = null
+
+
+func _ensure_light_texture() -> Texture2D:
+	if _light_tex != null:
+		return _light_tex
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1, 1, 1, 1),
+		Color(1, 1, 1, 0.55),
+		Color(1, 1, 1, 0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 128
+	tex.height = 128
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	_light_tex = tex
+	return _light_tex
+
+
+func _light_preset(kind: String) -> Dictionary:
+	match kind:
+		"lantern_post_double":
+			return {
+				"base_energy": 1.2,
+				"color": Color(1.0, 0.85, 0.55),
+				"texture_scale": 1.85,
+				"height_ratio": 0.78,
+			}
+		"candelabra":
+			return {
+				"base_energy": 1.0,
+				"color": Color(1.0, 0.78, 0.48),
+				"texture_scale": 1.35,
+				"height_ratio": 0.72,
+			}
+		"window":
+			## Wall window glow: smaller, warmer, light center near object mid-height.
+			return {
+				"base_energy": 0.85,
+				"color": Color(1.0, 0.82, 0.52),
+				"texture_scale": 1.15,
+				"height_ratio": 0.55,
+			}
+		_:
+			return {
+				"base_energy": 1.05,
+				"color": Color(1.0, 0.88, 0.6),
+				"texture_scale": 1.65,
+				"height_ratio": 0.78,
+			}
+
+
+func _spawn_tiled_lights(lights: Array) -> void:
+	_clear_tiled_lights()
+	if lights.is_empty():
+		return
+	_light_root = Node2D.new()
+	_light_root.name = "TiledLights"
+	add_child(_light_root)
+	var tex := _ensure_light_texture()
+	for entry in lights:
+		var kind := str(entry.get("kind", "lantern_post"))
+		var preset: Dictionary = _light_preset(kind)
+		var px := float(entry.get("px", 0.0))
+		var py := float(entry.get("py", 0.0))
+		var w := float(entry.get("w", 16.0))
+		var h := float(entry.get("h", 46.0))
+		if h <= 0.0:
+			h = 46.0
+		var pl := PointLight2D.new()
+		pl.texture = tex
+		pl.texture_scale = float(preset.texture_scale)
+		pl.color = preset.color
+		pl.energy = float(preset.base_energy)
+		pl.range_item_cull_mask = 1
+		pl.shadow_enabled = false
+		var anchor := str(entry.get("anchor", "foot"))
+		if anchor == "rect":
+			## Plain Tiled rect: top-left origin → light at rect center (windows).
+			pl.position = Vector2(px + w * 0.5, py + h * 0.5)
+		else:
+			## Tile object: bottom origin → lift toward lamp/candle head.
+			pl.position = Vector2(px + w * 0.5, py - h * float(preset.height_ratio))
+		pl.set_meta("base_energy", float(preset.base_energy))
+		pl.set_meta("light_kind", kind)
+		_light_root.add_child(pl)
+		_point_lights.append(pl)
+	_apply_light_energy(bool(_data.get("indoor", false)))
 
 
 func _clear_entities_except_player() -> void:

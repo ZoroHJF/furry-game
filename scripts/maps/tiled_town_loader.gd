@@ -116,6 +116,7 @@ static func _parse(xml: String) -> Dictionary:
 	var npcs: Array = []
 	var talks: Dictionary = {}
 	var things_visual: Array = []
+	var lights: Array = []
 	var spawn := DEFAULT_SPAWN
 
 	## doors / warps: cover every cell under the rectangle (e.g. 64x32 → two cells).
@@ -181,6 +182,28 @@ static func _parse(xml: String) -> Dictionary:
 			continue
 
 		var gid := int(obj.get("gid", 0))
+		if otype == "light":
+			## Marker rects (no gid) are OK — e.g. window glow on building art.
+			var light_kind := str(obj.get("light_kind", "")).to_lower()
+			if light_kind.is_empty() and gid > 0:
+				light_kind = _light_kind_from_gid(gid)
+			if light_kind.is_empty():
+				light_kind = "window" if gid <= 0 else "lamp"
+			var lw := float(obj.get("w", 0.0))
+			var lh := float(obj.get("h", 0.0))
+			if lw <= 0.0:
+				lw = 16.0
+			if lh <= 0.0:
+				lh = 16.0
+			lights.append({
+				"px": float(obj.get("px", 0.0)),
+				"py": float(obj.get("py", 0.0)),
+				"w": lw,
+				"h": lh,
+				"kind": light_kind,
+				## Tile objects use Tiled foot (bottom); plain rect markers use top-left.
+				"anchor": "foot" if gid > 0 else "rect",
+			})
 		if gid > 0:
 			_mark_thing_solid(solid, cols, rows, obj, gid)
 			var vis := _resolve_thing_visual(gid, obj)
@@ -222,6 +245,7 @@ static func _parse(xml: String) -> Dictionary:
 		"use_tiled_town": true,
 		"tiled_layers": tiled_layers,
 		"tiled_things": things_visual,
+		"tiled_lights": lights,
 	}
 
 
@@ -532,8 +556,22 @@ static func _extract_objectgroup(xml: String, group_name: String) -> Array:
 			"visual": _prop(inner, "visual"),
 			"line": _prop(inner, "line"),
 			"dialog_id": _prop(inner, "dialog_id"),
+			"light_kind": _prop(inner, "light_kind"),
 		})
 	return out
+
+
+static func _light_kind_from_gid(gid: int) -> String:
+	_ensure_prop_meta()
+	var local_id := gid - PROP_TSX_FIRSTGID
+	if local_id < 0:
+		return "lamp"
+	var n := str(_prop_meta.get(local_id, {}).get("name", "")).to_lower()
+	if n.ends_with("_1") or n.ends_with("_2") or n.ends_with("_3"):
+		n = n.substr(0, n.rfind("_"))
+	if n.is_empty():
+		return "lamp"
+	return n
 
 
 static func _attr_str(attrs: String, key: String) -> String:

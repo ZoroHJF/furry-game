@@ -8,6 +8,8 @@
 
 ## 已完成
 
+- 2026-12-12 字段光照第 2 期（主城点光）：things 中 `type=light` 生成 `PointLight2D`；已批量为路灯 `lantern_post`/`lantern_post_double` 与 (16,12) 烛台 `candelabra` 写入属性（含翻转路灯共 11 盏）；黄昏/夜晚按本地时亮、白天关；后续新灯在 Tiled 手加 `type=light`（可选 `light_kind`）。回滚点：`rollback/pre-point-lights` / 标签 `pre-point-lights`。探针 `probe_tiled_lights` PASS。
+- 2026-12-12 字段氛围光照第 1 期：`CanvasModulate` 挂在 `World`（UI 不受影响）；室外按 **系统本地时** 四档（清晨 5–10 / 白天 11–16 / 黄昏 17–19 / 夜晚 20–4）；室内固定暖光；**不进存档**（每次重读本地钟）；约 30s 刷新。回滚点：分支 `rollback/pre-day-night-lighting`、标签 `pre-day-night-lighting`。探针 `probe_day_night` PASS。
 - 2026-12-12 主城遮挡/烟囱修正：`wall`/`faces`/`facedetail`/`ledge` 挂入 `Entities` 并 Y-sort（南门城墙与角色互挡）；角色/道具 `z_index=0` 脚底锚点；doors 层无 type 的 `gid` 装饰（烟）只视觉、`draw_top` z=2000（修复曾超 4096 失效）、不 solid、不进门表。地图微调（教堂门口/城堡/喷泉/未拉伸资源）由 TMX 运行时加载。探针 `probe_tiled_town` / `probe_town_door_access` PASS。
 - 2026-12-12 主城动画与进门手感：修 props 动画正则跨 `</tile>` 误匹配（全屏异常动画）；仅动画根 tile 播放；`SpriteFrames` speed=1、duration=ms/1000（修循环过快）；门传送格相对 Tiled 矩形 **Y+1**。探针 PASS。
 - 2026-12-12 主城碰撞/动画/传送修正：有 footprint 的建筑按脚底盒挡路，树/小道具仍仅脚底 1 格；门四邻清理；east 传送按矩形覆盖多格（64×32→两格）；喷泉/旗帜/角色 idle 等读 tsx 动画播放。探针 PASS。
@@ -65,7 +67,7 @@
 1. 用 Excel 填正式主线/支线任务与对话（沿用现表结构）
 2. 锻造界面
 3. 高草晃动与纵深细化
-4. 2D 光照、兽人精华 UI
+4. 兽人精华 UI；光照第 1～2 期已落地（氛围+主城路灯/烛台）；窗户光/室内点光/东图后补
 5. 商店「开启条件」按剧情标记真正上锁；`enter_map` 进图事件按需挂字段
 6. （低优先）地图传送表 / 固定遇敌表；渐进拆 `menu_screens.gd`；战斗状态图标 UI；Boss 完整 FSM/蓄力
 
