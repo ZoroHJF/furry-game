@@ -1201,7 +1201,7 @@
     <property name="dir" value="down"/>
     <property name="map" value="east"/>
     <property name="spawn_x" type="int" value="49"/>
-    <property name="spawn_y" type="int" value="55"/>
+    <property name="spawn_y" type="int" value="57"/>
     <property name="type" value="warp"/>
    </properties>
   </object>

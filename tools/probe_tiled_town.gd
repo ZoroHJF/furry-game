@@ -42,7 +42,7 @@ func _run() -> void:
 	for cell in warps.keys():
 		var w: Dictionary = warps[cell]
 		lines.append("warp %s -> %s" % [str(cell), str(w)])
-		if str(w.get("map")) == "east" and int(w.get("x")) == 49 and int(w.get("y")) == 55:
+		if str(w.get("map")) == "east" and int(w.get("x")) == 49 and int(w.get("y")) == 57:
 			east_cells.append(cell)
 			if bool(town.solid[cell.y][cell.x]):
 				ok = false

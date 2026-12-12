@@ -122,7 +122,10 @@ func _reload() -> void:
 	_apply_atmosphere()
 	_update_debug(spawn)
 	if hint_label:
-		hint_label.text = "WASD 移动 · Z 交谈/进门/开战 · X 菜单 · 南门出城"
+		if str(Game.map_id) == "east":
+			hint_label.text = "WASD 移动 · Z 交谈/开战 · X 菜单 · 城门回城"
+		else:
+			hint_label.text = "WASD 移动 · Z 交谈/进门/开战 · X 菜单 · 南门出城"
 
 
 func _on_minotaur_cleared() -> void:
@@ -496,6 +499,14 @@ func _light_preset(kind: String) -> Dictionary:
 				"color": Color(1.0, 0.78, 0.48),
 				"texture_scale": 1.35,
 				"height_ratio": 0.72,
+			}
+		"brazier":
+			## Fire bowl: warm, medium radius, light near the flame top.
+			return {
+				"base_energy": 1.15,
+				"color": Color(1.0, 0.72, 0.42),
+				"texture_scale": 1.55,
+				"height_ratio": 0.82,
 			}
 		"window":
 			## Wall window glow: smaller, warmer, light center near object mid-height.

@@ -75,7 +75,7 @@ static func _build_legacy() -> Dictionary:
 	for x in range(34, 38):
 		ground[44][x] = TileIds.COBBLE
 		solid[44][x] = false
-		warps[Vector2i(x, 44)] = {"map": "east", "x": 49, "y": 55, "dir": "down"}
+		warps[Vector2i(x, 44)] = {"map": "east", "x": 49, "y": 57, "dir": "down"}
 
 	for b in BUILDINGS:
 		for y in range(b.y, b.y + b.h):

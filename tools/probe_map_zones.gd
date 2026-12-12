@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless: MapZones expands rects; east 高草 = 128 cells; empty 水面/山洞 ok.
+## Headless: MapZones expands rects/cells; east 高草 comes from Tiled tall_grass things.
 
 
 func _init() -> void:
@@ -21,12 +21,8 @@ func _run() -> void:
 	var zones: Array = east.get("zones", [])
 	var index: Dictionary = MZ.index_from_zones(zones)
 	var tall: Dictionary = MZ.cells_with_tag(index, "高草")
-	if tall.size() != 128:
-		push_error("east 高草 expected 128, got %d" % tall.size())
-		ok = false
-	if not tall.has(Vector2i(24, 32)) or not tall.has(Vector2i(39, 39)):
-		push_error("east 高草 corners missing")
-		ok = false
+	print("east 高草 cells=%d (from Tiled tall_grass)" % tall.size())
+	## No hardcoded rect; empty is OK until the user places grass in the TMX.
 	if MZ.cells_with_tag(index, "水面").size() != 0:
 		push_error("水面 placeholder should be empty")
 		ok = false
@@ -44,6 +40,15 @@ func _run() -> void:
 	if east.has("tall"):
 		push_error("east_data should export zones, not tall")
 		ok = false
+
+	## Zones entry should use cells, not the old fixed rect.
+	for z in zones:
+		if str(z.get("id")) != "高草":
+			continue
+		var rects: Array = z.get("rects", [])
+		if rects.size() > 0:
+			push_error("高草 should not use hardcoded rects anymore")
+			ok = false
 
 	if ok:
 		print("PROBE_MAP_ZONES: PASS")

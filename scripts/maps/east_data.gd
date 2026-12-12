@@ -1,24 +1,34 @@
 class_name EastData
 extends RefCounted
-## Overworld "加鲁瓦大陆东方". Full size 241x241; only non-wild cells are painted.
+## Overworld "加鲁瓦大陆东方". Prefers Tiled map/furry_tiled/east.tmx; legacy sparse kept as fallback.
 
 const TileIds = preload("res://scripts/maps/tile_ids.gd")
+const TiledEastLoader = preload("res://scripts/maps/tiled_east_loader.gd")
+const _GameData = preload("res://scripts/data/game_data.gd")
 
 const COLS := 241
 const ROWS := 241
 const TITLE := "加鲁瓦大陆东方"
-const SPAWN := Vector2i(49, 55)
+const SPAWN := Vector2i(49, 57)
 
-## Terrain / encounter zones. ids must match monster表「位置」里的区域名（如 east 高草）。
-## rects: [x0, y0, x1, y1] 含端点；cells: 零散格 [[x, y], ...]。空区域作占位，便于以后填。
+## Legacy fallback zones only. Tiled east builds 高草 cells from tall_grass things.
 const ZONES := [
-	{"id": "高草", "rects": [[24, 32, 39, 39]]},
+	{"id": "高草", "rects": [], "cells": []},
 	{"id": "水面", "rects": [], "cells": []},
 	{"id": "山洞", "rects": [], "cells": []},
 ]
 
 
 static func build() -> Dictionary:
+	if TiledEastLoader.has_east():
+		var tiled: Dictionary = TiledEastLoader.load_east()
+		if not tiled.is_empty():
+			return tiled
+		push_warning("EastData: Tiled east load failed; using legacy script east")
+	return _build_legacy()
+
+
+static func _build_legacy() -> Dictionary:
 	var ground: Dictionary = {} # Vector2i -> tile id (sparse; missing = WILD)
 	var solid: Dictionary = {} # Vector2i -> true
 	var warps: Dictionary = {}
@@ -96,7 +106,6 @@ static func build() -> Dictionary:
 		props.append({"x": d[0], "y": d[1], "visual": d[2]})
 
 	var battles: Dictionary = {}
-	var _GameData = preload("res://scripts/data/game_data.gd")
 	for spawn in _GameData.fixed_spawns_on_map("east"):
 		var cell := Vector2i(int(spawn.get("x", 0)), int(spawn.get("y", 0)))
 		if Game.is_fixed_cleared("east", cell):
