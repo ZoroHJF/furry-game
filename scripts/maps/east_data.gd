@@ -55,7 +55,8 @@ static func build() -> Dictionary:
 		var g := Vector2i(x, y1)
 		ground[g] = TileIds.COBBLE
 		solid.erase(g)
-		warps[g] = {"map": "town", "x": 35, "y": 43, "dir": "up"}
+		## New main_town: east gate warp at (34,45); land one cell above.
+		warps[g] = {"map": "town", "x": 34, "y": 44, "dir": "up"}
 
 	var keep := {
 		"id": "eastkeep",

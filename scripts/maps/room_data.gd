@@ -1,12 +1,19 @@
 class_name RoomData
 extends RefCounted
-## Indoor rooms. Exit tile returns to town door+1.
+## Indoor rooms. Prefer Tiled maps under map/furry_tiled/rooms/; legacy _make is fallback.
+
 
 const TileIds = preload("res://scripts/maps/tile_ids.gd")
 const _TownData = preload("res://scripts/maps/town_data.gd")
+const TiledRoomLoader = preload("res://scripts/maps/tiled_room_loader.gd")
 
 
 static func build(room_id: String) -> Dictionary:
+	if TiledRoomLoader.has_room(room_id):
+		var tiled: Dictionary = TiledRoomLoader.load_room(room_id)
+		if not tiled.is_empty():
+			return tiled
+		push_warning("RoomData: Tiled load failed for %s, using legacy template" % room_id)
 	match room_id:
 		"shop":
 			return _make("shop", "药店", 15, 11, TileIds.WOOD, 7, 8, 7, 10, [
@@ -70,7 +77,6 @@ static func _make(
 		solid.append(srow)
 
 	solid[exit_y][exit_x] = false
-	# Leaving indoor uses Game.leave_room from exit tile / interact.
 	warps[Vector2i(exit_x, exit_y)] = {"map": "__leave__", "x": 0, "y": 0, "dir": "down"}
 
 	for n in npcs:

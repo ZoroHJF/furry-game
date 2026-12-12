@@ -8,6 +8,8 @@ extends RefCounted
 const CHAR_DIR := "res://assets/characters/"
 const ICON_DIR := "res://assets/icons/"
 const TILE_DIR := "res://assets/tiles/"
+## Runtime copy of Royal Keep atlas + TileSet (vendor pack stays in map/royal_keep/).
+const ROYAL_KEEP_TILE_DIR := "res://assets/tiles/royal_keep/"
 const FX_DIR := "res://assets/fx/"
 const BUILDING_DIR := "res://assets/buildings/"
 const PROP_DIR := "res://assets/props/"
@@ -137,6 +139,31 @@ static func tile_path(tile_id: int) -> String:
 
 static func tile_ids() -> Array:
 	return _TILE_FILES.keys()
+
+
+## Godot TileSet resource for Royal Keep (see docs/ART_ASSETS_PLAN.md B1).
+## baked=false: see-through ground edges (multi-layer friendly).
+## baked=true: edges painted over grass (single-layer friendly).
+static func royal_keep_tileset_path(baked: bool = false) -> String:
+	if baked:
+		return ROYAL_KEEP_TILE_DIR + "royal_keep_tiles_baked.tres"
+	return ROYAL_KEEP_TILE_DIR + "royal_keep_tiles.tres"
+
+
+static func royal_keep_atlas_path(baked: bool = false) -> String:
+	if baked:
+		return ROYAL_KEEP_TILE_DIR + "royal_keep_tiles_baked.png"
+	return ROYAL_KEEP_TILE_DIR + "royal_keep_tiles.png"
+
+
+static func load_royal_keep_tileset(baked: bool = false) -> TileSet:
+	var path := royal_keep_tileset_path(baked)
+	if not _exists(path):
+		return null
+	var res = load(path)
+	if res is TileSet:
+		return res as TileSet
+	return null
 
 
 static func fx_path(fx_key: String) -> String:

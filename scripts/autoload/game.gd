@@ -18,9 +18,9 @@ const _DIALOG_PATH := "res://scripts/story/dialog_runtime.gd"
 var map_id: String = "town"
 var gold: int = 2000
 var horns: int = 0
-var pending_spawn: Vector2i = Vector2i(35, 18)
+var pending_spawn: Vector2i = Vector2i(34, 44)
 var pending_facing: String = "down"
-var return_spot: Vector2i = Vector2i(35, 18)
+var return_spot: Vector2i = Vector2i(34, 44)
 var dialog_open: bool = false
 var transitioning: bool = false
 var in_battle: bool = false
@@ -193,7 +193,7 @@ func return_to_title() -> void:
 	reset_new_game()
 	title_open = true
 	title_opened.emit()
-	goto_map("town", Vector2i(35, 18), "down")
+	goto_map("town", Vector2i(34, 44), "down")
 
 
 func reset_new_game() -> void:
@@ -1125,7 +1125,7 @@ func revive_at_town_gate() -> void:
 		if not is_alive(id):
 			deployed[id] = false
 	party_changed.emit()
-	goto_map("town", Vector2i(35, 42), "down")
+	goto_map("town", Vector2i(34, 44), "down")
 
 
 func build_map(id: String) -> Dictionary:

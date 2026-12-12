@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="17" height="12" tilewidth="32" tileheight="32" infinite="0" nextlayerid="3" nextobjectid="20">
+ <properties>
+  <property name="room_id" value="castle"/>
+  <property name="title" value="城堡"/>
+ </properties>
+ <tileset firstgid="1" source="../../royal_keep/royal_keep_tileset_v1.1/tiled/royal_keep_tiles.tsx"/>
+ <layer id="1" name="ground" width="17" height="12">
+  <data encoding="csv">
+719,719,719,719,719,719,719,719,719,719,719,719,719,719,719,719,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,719,719,719,719,719,719,719,207,719,719,719,719,719,719,719,719
+</data>
+ </layer>
+ <objectgroup id="2" name="objects">
+  <object id="1" name="spawn" x="256" y="288" width="32" height="32">
+   <properties>
+    <property name="type" value="spawn"/>
+   </properties>
+  </object>
+  <object id="2" name="exit" x="256" y="352" width="32" height="32">
+   <properties>
+    <property name="type" value="exit"/>
+   </properties>
+  </object>
+  <object id="3" name="prop_rack" x="64" y="64" width="32" height="32">
+   <properties>
+    <property name="type" value="prop"/>
+    <property name="visual" value="rack"/>
+   </properties>
+  </object>
+  <object id="4" name="prop_rack" x="448" y="64" width="32" height="32">
+   <properties>
+    <property name="type" value="prop"/>
+    <property name="visual" value="rack"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

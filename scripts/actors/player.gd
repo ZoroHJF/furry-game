@@ -41,7 +41,8 @@ func setup(field_world: Node, spawn: Vector2i, face: String = "down") -> void:
 	if has_meta("next_cell"):
 		remove_meta("next_cell")
 	global_position = Game.cell_to_world(spawn)
-	z_index = int(global_position.y)
+	## Y-sort with walls/props via Entities.y_sort_enabled (same z_index band).
+	z_index = 0
 	_snap_camera()
 	if _walk:
 		_walk.set_facing(facing)
@@ -111,7 +112,7 @@ func _physics_process(delta: float) -> void:
 				_walk.apply_idle()
 		else:
 			global_position = from_pos.lerp(to_pos, move_t)
-		z_index = int(global_position.y)
+		z_index = 0
 		return
 
 	var dir := _desired_dir()

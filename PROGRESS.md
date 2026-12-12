@@ -8,6 +8,17 @@
 
 ## 已完成
 
+- 2026-12-12 主城遮挡/烟囱修正：`wall`/`faces`/`facedetail`/`ledge` 挂入 `Entities` 并 Y-sort（南门城墙与角色互挡）；角色/道具 `z_index=0` 脚底锚点；doors 层无 type 的 `gid` 装饰（烟）只视觉、`draw_top` z=2000（修复曾超 4096 失效）、不 solid、不进门表。地图微调（教堂门口/城堡/喷泉/未拉伸资源）由 TMX 运行时加载。探针 `probe_tiled_town` / `probe_town_door_access` PASS。
+- 2026-12-12 主城动画与进门手感：修 props 动画正则跨 `</tile>` 误匹配（全屏异常动画）；仅动画根 tile 播放；`SpriteFrames` speed=1、duration=ms/1000（修循环过快）；门传送格相对 Tiled 矩形 **Y+1**。探针 PASS。
+- 2026-12-12 主城碰撞/动画/传送修正：有 footprint 的建筑按脚底盒挡路，树/小道具仍仅脚底 1 格；门四邻清理；east 传送按矩形覆盖多格（64×32→两格）；喷泉/旗帜/角色 idle 等读 tsx 动画播放。探针 PASS。
+- 2026-12-12 主城 Tiled 替换：`main_town.tmx`（70×50）经 `tiled_town_loader.gd` 接入；门（含 church）、east 传送、demo_cat、出生点 (34,44)；图层+things 绘制；东图回城改 (34,44)。旧脚本主城作回退。探针 `probe_tiled_town` PASS。
+- 2026-12-12 室内 Tiled 替换：`map/furry_tiled/rooms/` 七张 RK 室内图（shop/equip/church/castle/house1-3）；`tiled_room_loader.gd` + `RoomData` 优先读 TMX；室内地面用 RK atlas。旧 `_make` 作回退。探针 `probe_tiled_rooms` PASS。
+- 2026-12-12 美术 B3 回退（方案 A）：取消主城建筑/道具 RK remap、南墙 Castle wall 地形与门饰；恢复旧建筑图与 townwall。保留 `assets/props/royal_keep/` + `royal_keep_props.gd`。B1–B2 地面试点保留。探针 `probe_town_doors` / `probe_royal_keep_pilot` PASS。
+- 2026-12-12 美术 B3（已回退接线）：曾接入 RK 建筑 remap 与南墙地形；因门格错位/遮挡/拉伸问题按方案 A 撤回字段使用。
+- 2026-12-12 美术 B2：主城南门内侧+广场条（x28–43,y36–44）用 Royal Keep Terrain 覆盖；`GroundRoyal` + `royal_keep_pilot.gd`；碰撞/传送/门不变。探针 `probe_royal_keep_pilot` PASS（144 格/60 石板）。
+- 2026-12-12 美术 B1：Royal Keep TileSet 工程内副本 `assets/tiles/royal_keep/`（透明边 + baked）；`ArtCatalog.royal_keep_tileset_path` / `load_royal_keep_tileset`；探针 `probe_royal_keep_tileset` PASS（32×32、8 地形、Nearest）。
+- 2026-12-12 美术规范锁定（仅文档）：混搭画风；地图角色统一 **48×64**（取消英雄/NPC 双轨）；主城按 Royal Keep **town** 改造；地砖 **积极**接 Godot TileSet。`docs/STYLE_GUIDE.md` 重写；新增 `docs/ART_ASSETS_PLAN.md`；`TECH_SPEC` / `PRESENTATION_LAYER` 交叉引用。
+- 2026-12-12 战斗状态 C0 验收：核对 `statpct`/`skip`/`heal` 全链路已接线；修逃跑失败未 `tick`（状态会多撑一回合）。探针 `probe_battle_status` + 回归 `probe_monster_ai` / `probe_battle_ext` / `probe_formation` / `probe_battle_fx` PASS。状态图标 UI、新效果类型仍后补。
 - 2026-12-11 Boss AI（中量）：`ai=boss` 按 HP>50% / ≤50% 切换偏好（阶段1偏纯控制，阶段2偏高伤）；强技能轮换；少用普攻；极残血才自奶。Excel 牛头人已设 `boss`+6 技能并重导出。探针 `probe_monster_ai` PASS。完整 FSM/蓄力仍暂缓。
 - 2026-12-11 战斗状态阶段 C0：`battle_status.gd` 结算 `skill_effects` 的 `statpct`/`skip`/`heal`；打击读修正攻击防御；禁行动跳过；开战/结束清空；纯变化技可只命中上状态；AI 已有同减益 −40。探针 `probe_battle_status` / `probe_monster_ai` PASS。
 - 2026-12-11 怪物 AI 阶段 B：`battle_ai_context.gd` 集火 + 治疗预订；四性格权重拉开；support 可奶残血友方怪且不重复预订。示范 AI：support/tactical/defensive/aggressive。探针 `probe_monster_ai` PASS。
@@ -70,8 +81,9 @@
 ## 技术债（有意暂缓）
 
 - `menu_screens.gd`：现有背包/小队/装备/技能/商店 **暂不拆**（低优先）。**新 UI 禁止再堆进该文件**；任务日志等走新脚本 + `menu_screen_open`。开工进度分析必须点名此项。见 `TECH_SPEC.md` §6。
-- 战斗状态已结算；Boss 中量 HP 阶段已接入；状态图标 UI、完整 Boss FSM 仍后补。
-- 锻造菜单占位；商店开启条件未锁；Tiled / Excel 地图几何未接通。
+- 战斗状态已结算（含逃跑失败 tick 修复）；Boss 中量 HP 阶段已接入；状态图标 UI、完整 Boss FSM、新效果类型仍后补。
+- 锻造菜单占位；商店开启条件未锁；Excel 地图几何仍不经 Tiled（东图等仍 `*_data.gd`）。
+- **美术翻新**：规范已锁定；**主城 + 室内均已 Tiled 加载**；进门/烟囱/南门遮挡本轮已修。B3 建筑脚点方案仍后补；请 F5 再验商店烟与南门出城。
 
 ## 已完成（续）
 

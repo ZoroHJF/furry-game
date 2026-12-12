@@ -1,115 +1,80 @@
-\# 美术风格指南
+# 美术风格指南
 
+现行接入与目录计划见 `docs/ART_ASSETS_PLAN.md`。表现层换图约定见 `docs/PRESENTATION_LAYER.md`。
 
+## 选定风格（混搭）
 
-\## 选定风格
+| 层 | 风格 | 说明 |
+|----|------|------|
+| 地图 / 场景 / 行走精灵 | 高精度像素，3/4 俯视 | 以 Royal Keep 包为地图主参考 |
+| 头像 / 立绘 / 战斗形象 | 高清插画 | 与地图像素刻意混搭；不要用行走帧放大代替 |
+| UI | 本阶段不重做规范 | 现有 UI 图可暂留 |
 
-【高细节 16-bit 风格像素画】，参考：【D:\\WorkStation\\imagine\\style-gbc-color.jpg】
+主题：中世纪奇幻、Furry 角色、温暖可读，不走阴暗写实。
 
+地图像素参考包：`map/royal_keep/`（Royal Keep tileset + seasons，作者 bubbabba）。  
+历史像素氛围参考（可选）：`D:\WorkStation\imagine\style-gbc-color.jpg`。
 
+## 画面规格
 
-\## 画面风格
+- 游戏逻辑分辨率：横屏 **1280×720**（`project.godot` 已设）
+- 逻辑地砖：**32×32 px**（`Game.TILE`；换画风不改逻辑格宽）
+- 纹理过滤：地砖 / 像素行走 / 场景道具用 **Nearest**；高清插画（头像、立绘、战斗）可对单纹理用 **Linear**
+- 视角：传统 JRPG **3/4 俯视**；建筑需能看出侧面与屋顶体积
 
+## 地图角色画布（统一，无双轨）
 
+英雄（Furry）、镇民 NPC、包内人形 NPC **同一套地图画布规则**，与 Royal Keep 一致：
 
-【高细节 16-bit 风格像素画，俯视斜角（3/4 视角）的中世纪奇幻小镇。
+| 项 | 标准 |
+|----|------|
+| 单元格 | **48×64 px** |
+| 脚底锚点 | 水平居中；脚底在单元格底边之上 **4 px** |
+| 方向 | 四向：down / up / right / left |
+| 动画（目标） | 待机、行走；攻击动作本阶段不做（包内有 attack 可作参考，英雄暂不要求） |
+| 帧数目标 | 对齐包内建议：idle 约 4 帧、walk 约 6 帧（现工程仍为 4 帧行走时可逐步迁移） |
 
-深色描边，色块分明，无渐变、无模糊、无抗锯齿。
+注意：统一的是画布与锚点，**不**强制所有角色同一身高比例；体型差异画在 48×64 格内。
 
-饱和度中等偏高的自然色：明亮草绿、暖米黄石板路、紫/红/蓝点缀。
+旧资源（如佐罗约 112×112）视为遗留，翻新时按本表重出或缩放对齐脚点，不以旧尺寸为规范。
 
-柔和统一的光源，角色脚下有简单椭圆阴影。
+## 高清角色素材（与地图精灵分离）
 
-场景细节丰富：石板路每块形状不同，花草、苔藓、木栅栏、石井、药水铺。
+| 类型 | 用途 | 要求 |
+|------|------|------|
+| 头像 | 对话、部分 UI | 高清插画；统一构图模板（后续定精确画布） |
+| 立绘 | 剧情 / 角色展示 | 高清插画；全身或膝上；透明底 |
+| 战斗形象 | 战斗舞台 | 高清插画；**侧后方**（见下）；独立资源，禁止放大行走帧或直接复用立绘 |
 
-整体氛围温馨明亮，带童话感，不走阴暗写实路线。
+### 战斗朝向
 
-参考：《星露谷物语》、《勇者斗恶龙》系列的俯视画面。
+- 我方：面向右前方的 3/4 侧后方（看见后背偏右，脸朝画面右侧敌人）
+- 敌方：面向左前方的 3/4 侧前方，与我方面对面
+- 地图四向行走图不能代替战斗形象
 
-所有素材按32×32像素瓦片网格对齐，角色48×48，画风和这张参考图保持一致。
+技能特效：战斗用，放 `assets/fx/`；场景火把/喷泉等放 `env_fx`（见资产计划），两套不要混目录。
 
+## 大地图建筑
 
+大地图建筑需侧面立体感（侧面 + 屋顶），不要画成纯正面立牌。色块与描边与地图像素层一致。
 
-English prompt:
+## 主调色板与高光阴影（地图像素层）
 
-High-detail 16-bit pixel art, top-down 3/4 perspective, cozy medieval
+全游戏地图像素层沿用约 32 色主调色板思路（角色毛色可另加 4～8 扩展色）。色表与试点若仍存在：`assets/preview/palette-pilot/`；工具 `tools/PaletteRemap.cs`。
 
-fantasy village. Dark outlines, flat color blocks, no gradients, no
+色相偏移（烘焙进贴图，不是运行时）：
 
-anti-aliasing. Saturated natural palette: bright grass green, warm beige
+- 高光：亮度偏高时，色相向暖黄（约 48°）靠一点，略降饱和度
+- 阴影：亮度偏低时，色相向蓝紫（约 268°）靠一点，略提饱和度
+- 中间调：很轻的暖偏
 
-cobblestone, purple/red/blue accents. Soft uniform lighting with simple
+两档：① 仅色相偏移（地面曾采用）；② 色相偏移 + 锁色板（更干净，易色带）。  
+接入 Royal Keep 后，以包内色彩为准做主城样板；旧草地图的色相规则不强制套到新 atlas。
 
-oval ground shadows. Rich small details: irregular cobblestones, flowers,
+## 英文提示词摘要（地图像素）
 
-moss, wooden fences, stone well, potion shop with striped awning.
+High-detail pixel art, top-down 3/4 medieval fantasy town on a 32px grid. Dark outlines, clear clusters, no blur. Characters fit 48×64 cells, feet centered 4px above the bottom edge. Warm readable palette. Reference pack: Royal Keep style castle town.
 
-Warm, bright, fairy-tale mood. Reference: Stardew Valley, Dragon Quest.】
+## 英文提示词摘要（高清角色）
 
-
-
-
-
-\## 主调色板与高光阴影
-
-全游戏统一使用一套约 32 色的主调色板（允许以后为角色毛色另加 4～8 扩展色）。色表与试点预览在 `assets/preview/palette-pilot/`，对照图是 `assets/preview/palette-compare.png`。工具是 `tools/PaletteRemap.cs`。
-
-色相偏移规则（烘焙进贴图，不是运行时）：
-
-- 高光：亮度偏高时，色相向暖黄（约 48°）靠一点，同时略降饱和度
-- 阴影：亮度偏低时，色相向蓝紫（约 268°）靠一点，同时略提饱和度
-- 中间调：只做很轻的暖偏
-
-两档处理：
-
-1. **仅色相偏移**（已确认，地面在用）：保留原图层次，只改高光/阴影色相
-2. **色相偏移 + 锁色板**：偏移后再吸附到主色板最近色，色块更干净，石板等容易出现色带；地面未采用
-
-已写入游戏的地面：`assets/tiles/grass.png`、`cobble.png`、`dirt.png`、`wild.png`（仅色相偏移）。原图备份在 `assets/preview/palette-pilot/*-original-backup.png`。对照图 `assets/preview/palette-compare.png`。
-
-主色板家族：描边深褐、冷阴影、暖高光、草绿阶、泥土阶、暖石阶。完整 hex 见 `assets/preview/palette-pilot/palette-32.txt`。新图出图仍按此板约束；批量锁色板要另点名。
-
-新出图时提示词要写：高光偏暖黄、阴影偏蓝紫、颜色落在主色板内。不要只加亮或只调暗。
-
-
-
-## 规格
-
-\- 游戏分辨率：横屏 1280×720，自适应缩放
-
-\- 瓦片尺寸：【例：32×32】
-
-\- 角色精灵尺寸：【例：48×48】，动画帧数：【例：行走4帧】
-
-
-
-\## 战斗贴图
-
-
-
-战斗画面要两张指定角度的站立图。地图上的行走四方向不能代替。
-
-
-
-\- 角色：面向右前方的 3/4 侧后方。从屏幕上看见后背偏右，脸朝画面右侧的怪物。
-
-\- 怪物：面向左前方的 3/4 侧前方，和角色面对面。从屏幕上看见胸口偏左，脸朝画面左侧的角色。
-
-
-
-当前战斗里，佐罗和磊都用面向右前方的 3/4 侧后方。牛头人暂用正面。新怪物出图时要补上侧面朝左的角度。
-
-技能特效贴图和战斗立绘同一套 16-bit 画风，放 `assets/fx/`。按技能表「动画效果」的字面画能认出来的物体：真水柱、大蚌、完整鸡蛋、创可贴。角色旋转是整张战斗贴图旋转，不是角色身上再画一个圈。加新招的流程见 GAME_DESIGN「技能特效」。
-
-
-
-\## 大地图建筑
-
-
-
-大地图上的所有建筑需要是侧面方向带有立体感的建筑。
-
-
-
-要画出侧面和屋顶，能看出体积。不要画成主城城堡那种正面。造型可以按参考图简化，色块、描边和童话感跟上面的 16-bit 风格一致。当前大地图城堡是 `assets/buildings/eastkeep.png`，参考 `imagine/reference/chengbao.png`。
-
+Clean high-resolution illustration of the same Furry character as the pixel map sprite: consistent fur pattern, markings, and silhouette. Transparent background. Battle pose: 3/4 rear-side facing right-forward for party; enemies face left-forward.

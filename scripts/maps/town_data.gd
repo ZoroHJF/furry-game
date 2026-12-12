@@ -1,8 +1,9 @@
 class_name TownData
 extends RefCounted
-## Main town 74x54. Warps, doors, NPC lines included.
+## Main town. Prefers Tiled map/furry_tiled/main_town.tmx; legacy 74x54 kept as fallback.
 
 const TileIds = preload("res://scripts/maps/tile_ids.gd")
+const TiledTownLoader = preload("res://scripts/maps/tiled_town_loader.gd")
 
 const COLS := 74
 const ROWS := 54
@@ -24,6 +25,15 @@ const SPAWN := Vector2i(35, 18)
 
 
 static func build() -> Dictionary:
+	if TiledTownLoader.has_town():
+		var tiled: Dictionary = TiledTownLoader.load_town()
+		if not tiled.is_empty():
+			return tiled
+		push_warning("TownData: Tiled town load failed; using legacy script town")
+	return _build_legacy()
+
+
+static func _build_legacy() -> Dictionary:
 	var ground: Array = []
 	var solid: Array = []
 	var warps: Dictionary = {} # Vector2i -> {map, x, y, dir}

@@ -138,6 +138,23 @@ func _run() -> void:
 	else:
 		lines.append("end_battle clear_all OK")
 
+	# --- action-end tick contract (flee fail / attack / item / skill all must tick once) ---
+	# Simulates "member spent their turn without _finish_player_action" then manual tick,
+	# matching battle_overlay failed-flee path after the 2026-12-12 fix.
+	BattleStatus.clear_all()
+	BattleStatus.add_status(ally, "statpct", "atk", -20, 2, "jnseyou")
+	BattleStatus.add_status(ally, "skip", "", 0, 1, "jnkunbang")
+	BattleStatus.tick(ally)
+	var after_action_atk: int = _turns_of(BattleStatus, ally, "statpct", "atk")
+	var after_action_skip: bool = BattleStatus.has_skip(ally)
+	lines.append("action-end tick atk_turns=%d skip=%s" % [after_action_atk, str(after_action_skip)])
+	if after_action_atk != 1:
+		ok = false
+		lines.append("FAIL action-end tick must leave atk at 1 turn")
+	if after_action_skip:
+		ok = false
+		lines.append("FAIL action-end tick must expire 1-turn skip")
+
 	# Table sanity: effects rows exist
 	var fx_count: int = GameData.skill_effects_of("jnseyou").size()
 	lines.append("jnseyou effect rows=%d" % fx_count)

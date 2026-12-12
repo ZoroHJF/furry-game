@@ -25,6 +25,11 @@ z_index = -20
 texture_filter = 0
 
 [node name="Ground" type="TileMapLayer" parent="World"]
+z_index = -10
+texture_filter = 0
+
+[node name="GroundRoyal" type="TileMapLayer" parent="World"]
+z_index = -9
 texture_filter = 0
 
 [node name="Entities" type="Node2D" parent="World"]

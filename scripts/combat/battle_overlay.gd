@@ -1092,6 +1092,8 @@ func _on_flee() -> void:
 	if randf() * 100.0 >= float(flee.chance):
 		_log_label.text = "%s没能逃走。" % name
 		await _pause(0.7)
+		## Same contract as _finish_player_action: spent action → tick statuses once.
+		_BattleStatus.tick(_BattleStatus.ally_key(_active))
 		if _all_living_acted():
 			await _enemy_turn()
 		else:

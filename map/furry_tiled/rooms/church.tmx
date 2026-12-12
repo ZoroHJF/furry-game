@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="15" height="11" tilewidth="32" tileheight="32" infinite="0" nextlayerid="3" nextobjectid="20">
+ <properties>
+  <property name="room_id" value="church"/>
+  <property name="title" value="教堂"/>
+ </properties>
+ <tileset firstgid="1" source="../../royal_keep/royal_keep_tileset_v1.1/tiled/royal_keep_tiles.tsx"/>
+ <layer id="1" name="ground" width="15" height="11">
+  <data encoding="csv">
+719,719,719,719,719,719,719,719,719,719,719,719,719,719,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,207,207,207,207,207,207,207,207,207,207,207,207,207,719
+719,719,719,719,719,719,719,207,719,719,719,719,719,719,719
+</data>
+ </layer>
+ <objectgroup id="2" name="objects">
+  <object id="1" name="spawn" x="224" y="256" width="32" height="32">
+   <properties>
+    <property name="type" value="spawn"/>
+   </properties>
+  </object>
+  <object id="2" name="exit" x="224" y="320" width="32" height="32">
+   <properties>
+    <property name="type" value="exit"/>
+   </properties>
+  </object>
+  <object id="3" name="npc_pastor" x="224" y="96" width="32" height="32">
+   <properties>
+    <property name="type" value="npc"/>
+    <property name="visual" value="pastor"/>
+    <property name="line" value="需要休息或复活同伴的时候来找我。"/>
+    <property name="open" value="church"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

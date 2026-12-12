@@ -3,6 +3,7 @@ extends Node2D
 
 const TileIds = preload("res://scripts/maps/tile_ids.gd")
 const MapZones = preload("res://scripts/maps/map_zones.gd")
+const RoyalKeepPilot = preload("res://scripts/maps/royal_keep_pilot.gd")
 const _Follower = preload("res://scripts/actors/follower.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _Art = preload("res://scripts/presentation/art_catalog.gd")
@@ -11,6 +12,7 @@ const FOLLOW_MAX := 16
 const TALL_GRASS_TAG := "高草"
 
 @onready var ground_layer: TileMapLayer = $Ground
+@onready var ground_royal: TileMapLayer = $GroundRoyal
 @onready var wild_fill: Sprite2D = $WildFill
 @onready var entities: Node2D = $Entities
 @onready var player: CharacterBody2D = $Entities/Player
@@ -33,6 +35,16 @@ var _sparse: bool = false
 var _default_ground: int = TileIds.WILD
 var _follow_trail: Array = [] # {x, y, dir}
 var _followers: Dictionary = {} # member_id -> follower node
+var _tiled_root: Node2D = null
+## Tile layers that must Y-sort with the player (walls/faces). Parent: Entities.
+const TILED_OCCLUSION_LAYERS := {
+	"wall": true,
+	"faces": true,
+	"facedetail": true,
+	"ledge": true,
+}
+## Above all foot-sorted field sprites; must stay within CanvasItem z range (±4096).
+const DRAW_TOP_Z := 2000
 
 
 func _ready() -> void:
@@ -70,16 +82,26 @@ func _reload() -> void:
 		_solid_sparse = {}
 
 	_rebuild_zone_index()
-	_setup_tileset()
-	_paint_ground()
-	_spawn_buildings(_data.get("buildings", []))
-	_spawn_props(_data.get("props", []))
-	_spawn_npcs(_data.get("npcs", []))
-	_spawn_tall_grass()
-	if _data.get("draw_town_walls", false):
-		_spawn_wall_visuals()
+	_clear_tiled_root()
+	if bool(_data.get("use_tiled_town", false)):
+		_setup_tileset()
+		_paint_tiled_town()
+		_spawn_tiled_things(_data.get("tiled_things", []))
+		_spawn_npcs(_data.get("npcs", []))
+	else:
+		_setup_tileset()
+		_paint_ground()
+		_spawn_buildings(_data.get("buildings", []))
+		_spawn_props(_data.get("props", []))
+		_spawn_npcs(_data.get("npcs", []))
+		_spawn_tall_grass()
+		if _data.get("draw_town_walls", false):
+			_spawn_wall_visuals()
 
 	var spawn: Vector2i = Game.pending_spawn
+	## Clamp spawn into map (new town is 70x50).
+	spawn.x = clampi(spawn.x, 0, maxi(_cols - 1, 0))
+	spawn.y = clampi(spawn.y, 0, maxi(_rows - 1, 0))
 	player.setup(self, spawn, Game.pending_facing)
 	_seed_follow()
 	_sync_followers()
@@ -416,6 +438,25 @@ func _setup_tileset() -> void:
 
 func _paint_ground() -> void:
 	ground_layer.clear()
+	## Indoor Tiled rooms: paint Royal Keep atlas cells directly (see tiled_room_loader).
+	if bool(_data.get("use_royal_keep_ground", false)) and _data.has("tiled_cells"):
+		wild_fill.visible = false
+		if ground_royal:
+			ground_royal.clear()
+			ground_royal.visible = false
+		var ts: TileSet = _Art.load_royal_keep_tileset(false)
+		if ts != null:
+			ground_layer.tile_set = ts
+			ground_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			var sid0 := ts.get_source_id(0)
+			for cell_info in _data.tiled_cells:
+				var cx := int(cell_info.x)
+				var cy := int(cell_info.y)
+				var atlas: Vector2i = cell_info.atlas
+				ground_layer.set_cell(Vector2i(cx, cy), sid0, atlas)
+			return
+		push_warning("Indoor RK tileset missing; falling back to legacy ground paint")
+		_setup_tileset()
 	if _sparse:
 		wild_fill.visible = true
 		var wild_tex: Texture2D = TileIds.texture(TileIds.WILD)
@@ -447,6 +488,218 @@ func _paint_ground() -> void:
 				if sid == TileIds.WATER or sid == TileIds.WOOD:
 					atlas_coords = Vector2i(0, 0)
 				ground_layer.set_cell(Vector2i(x, y), sid, atlas_coords)
+	_paint_royal_keep_pilot()
+
+
+func _clear_tiled_root() -> void:
+	if _tiled_root != null and is_instance_valid(_tiled_root):
+		_tiled_root.queue_free()
+	_tiled_root = null
+	if ground_royal != null:
+		ground_royal.clear()
+		ground_royal.visible = false
+
+
+## Full Tiled main_town: one TileMapLayer per TMX layer, shared Royal Keep TileSet.
+## Ground stays behind the world; wall/faces/ledge live under Entities so they Y-sort with the player.
+func _paint_tiled_town() -> void:
+	wild_fill.visible = false
+	ground_layer.clear()
+	if ground_royal:
+		ground_royal.clear()
+		ground_royal.visible = false
+	var ts: TileSet = _Art.load_royal_keep_tileset(false)
+	if ts == null:
+		push_warning("Tiled town: Royal Keep TileSet missing")
+		return
+	_tiled_root = Node2D.new()
+	_tiled_root.name = "TiledTownLayers"
+	_tiled_root.z_index = -10
+	add_child(_tiled_root)
+	move_child(_tiled_root, 0)
+	var sid0 := ts.get_source_id(0)
+	var z_bg := -20
+	for layer_info in _data.get("tiled_layers", []):
+		var lname := str(layer_info.get("name", "layer"))
+		var layer := TileMapLayer.new()
+		layer.name = lname
+		layer.tile_set = ts
+		layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var occlude := bool(TILED_OCCLUSION_LAYERS.get(lname, false))
+		if occlude:
+			## Same z band as player/props; per-tile Y-sort against characters.
+			layer.z_index = 0
+			layer.y_sort_enabled = true
+			layer.y_sort_origin = Game.TILE
+			entities.add_child(layer)
+		else:
+			layer.z_index = z_bg
+			z_bg += 1
+			_tiled_root.add_child(layer)
+		for cell_info in layer_info.get("cells", []):
+			layer.set_cell(
+				Vector2i(int(cell_info.x), int(cell_info.y)),
+				sid0,
+				cell_info.atlas
+			)
+
+
+func _spawn_tiled_things(things: Array) -> void:
+	var char_tex: Texture2D = _Art.load_texture(
+		"res://map/royal_keep/royal_keep_tileset_v1.1/characters/royal_keep_characters.png"
+	)
+	var tile_tex: Texture2D = _Art.load_texture(_Art.royal_keep_atlas_path(false))
+	for th in things:
+		var kind := str(th.get("kind", ""))
+		var px := float(th.get("px", 0.0))
+		var py := float(th.get("py", 0.0))
+		var z := _tiled_thing_z(th)
+		if kind == "prop_anim":
+			var node := _make_prop_anim_sprite(th)
+			if node != null:
+				entities.add_child(node)
+			continue
+		if kind == "char_anim" and char_tex != null:
+			var node2 := _make_char_anim_sprite(th, char_tex)
+			if node2 != null:
+				entities.add_child(node2)
+			continue
+		var spr := Sprite2D.new()
+		spr.centered = false
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		## Anchor at Tiled foot (py); offset draws the art upward so Y-sort uses the foot.
+		if kind == "prop_tex":
+			var tex: Texture2D = _Art.load_texture(str(th.get("path", "")))
+			if tex == null:
+				continue
+			spr.texture = tex
+			spr.position = Vector2(px, py)
+			spr.offset = Vector2(0, -float(tex.get_height()))
+			spr.z_index = z
+		elif kind == "char_atlas" and char_tex != null:
+			var atlas := AtlasTexture.new()
+			atlas.atlas = char_tex
+			var ac: Vector2i = th.atlas
+			atlas.region = Rect2(ac.x * 48, ac.y * 64, 48, 64)
+			spr.texture = atlas
+			spr.position = Vector2(px, py)
+			spr.offset = Vector2(0, -64.0)
+			spr.z_index = z
+		elif kind == "tile_atlas" and tile_tex != null:
+			var atlas2 := AtlasTexture.new()
+			atlas2.atlas = tile_tex
+			var ac2: Vector2i = th.atlas
+			atlas2.region = Rect2(ac2.x * 32, ac2.y * 32, 32, 32)
+			spr.texture = atlas2
+			spr.position = Vector2(px, py)
+			spr.offset = Vector2(0, -32.0)
+			spr.z_index = z
+		else:
+			continue
+		entities.add_child(spr)
+
+
+## draw_top (chimney smoke on doors layer) uses a high z band above Y-sorted props/walls.
+func _tiled_thing_z(th: Dictionary) -> int:
+	if bool(th.get("draw_top", false)):
+		return DRAW_TOP_Z
+	return 0
+
+
+func _make_prop_anim_sprite(th: Dictionary) -> Node2D:
+	var frames_data: Array = th.get("frames", [])
+	if frames_data.is_empty():
+		return null
+	var frames := SpriteFrames.new()
+	frames.add_animation("loop")
+	frames.set_animation_loop("loop", true)
+	## duration is relative; with speed=1 FPS, relative = seconds on screen.
+	frames.set_animation_speed("loop", 1.0)
+	var max_h := 0
+	for i in frames_data.size():
+		var fd: Dictionary = frames_data[i]
+		var tex: Texture2D = _Art.load_texture(str(fd.get("path", "")))
+		if tex == null:
+			continue
+		max_h = maxi(max_h, tex.get_height())
+		var ms := maxi(1, int(fd.get("ms", 120)))
+		frames.add_frame("loop", tex, float(ms) / 1000.0)
+	if frames.get_frame_count("loop") < 1:
+		return null
+	var anim := AnimatedSprite2D.new()
+	anim.sprite_frames = frames
+	anim.animation = "loop"
+	anim.centered = false
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var px := float(th.get("px", 0.0))
+	var py := float(th.get("py", 0.0))
+	var h := float(th.get("h", 0.0))
+	if h <= 0.0:
+		h = float(max_h)
+	anim.position = Vector2(px, py)
+	anim.offset = Vector2(0, -h)
+	anim.z_index = _tiled_thing_z(th)
+	anim.play("loop")
+	return anim
+
+
+func _make_char_anim_sprite(th: Dictionary, char_tex: Texture2D) -> Node2D:
+	var frames_data: Array = th.get("frames", [])
+	if frames_data.is_empty() or char_tex == null:
+		return null
+	var frames := SpriteFrames.new()
+	frames.add_animation("loop")
+	frames.set_animation_loop("loop", true)
+	## duration is relative; with speed=1 FPS, relative = seconds on screen.
+	frames.set_animation_speed("loop", 1.0)
+	for i in frames_data.size():
+		var fd: Dictionary = frames_data[i]
+		var ac: Vector2i = fd.atlas
+		var atlas := AtlasTexture.new()
+		atlas.atlas = char_tex
+		atlas.region = Rect2(ac.x * 48, ac.y * 64, 48, 64)
+		var ms := maxi(1, int(fd.get("ms", 220)))
+		frames.add_frame("loop", atlas, float(ms) / 1000.0)
+	if frames.get_frame_count("loop") < 1:
+		return null
+	var anim := AnimatedSprite2D.new()
+	anim.sprite_frames = frames
+	anim.animation = "loop"
+	anim.centered = false
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var px := float(th.get("px", 0.0))
+	var py := float(th.get("py", 0.0))
+	anim.position = Vector2(px, py)
+	anim.offset = Vector2(0, -64.0)
+	anim.z_index = _tiled_thing_z(th)
+	anim.play("loop")
+	return anim
+
+
+## B2: overlay Royal Keep terrains on a small town rect (south gate + plaza). Logic grids unchanged.
+func _paint_royal_keep_pilot() -> void:
+	if ground_royal == null:
+		return
+	ground_royal.clear()
+	ground_royal.tile_set = null
+	ground_royal.visible = false
+	if _sparse or str(Game.map_id) != "town":
+		return
+	if bool(_data.get("use_tiled_town", false)):
+		return
+	var ts: TileSet = _Art.load_royal_keep_tileset(false)
+	if ts == null:
+		push_warning("Royal Keep TileSet missing; town pilot skipped")
+		return
+	ground_royal.tile_set = ts
+	ground_royal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ground_royal.z_index = -9
+	ground_royal.visible = true
+	var ground: Array = _data.get("ground", [])
+	if ground.is_empty():
+		return
+	## B2 ground only. B3 building/wall visuals rolled back (doors align with legacy art).
+	RoyalKeepPilot.paint_town_pilot(ground_layer, ground_royal, ground, _cols, _rows)
 
 
 func _spawn_buildings(buildings: Array) -> void:
@@ -465,7 +718,7 @@ func _spawn_buildings(buildings: Array) -> void:
 			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
 		var foot := Vector2((b.x + b.w * 0.5) * Game.TILE, (b.y + b.h) * Game.TILE)
 		spr.position = foot
-		spr.z_index = int(foot.y)
+		spr.z_index = 0
 		entities.add_child(spr)
 
 
@@ -487,7 +740,7 @@ func _spawn_props(props: Array) -> void:
 			var s := minf(1.0, target_h / float(spr.texture.get_height()))
 			spr.scale = Vector2(s, s)
 			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
-		spr.z_index = int(foot.y)
+		spr.z_index = 0
 		entities.add_child(spr)
 
 
@@ -519,7 +772,7 @@ func _spawn_npcs(npcs: Array) -> void:
 			var s := minf(1.0, target_h / float(spr.texture.get_height()))
 			spr.scale = Vector2(s, s)
 			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
-		spr.z_index = int(foot.y)
+		spr.z_index = 0
 		entities.add_child(spr)
 
 
@@ -536,7 +789,7 @@ func _spawn_tall_grass() -> void:
 		tuft.color = Color(0.28, 0.55, 0.22, 0.92)
 		var foot := Vector2(cell.x * Game.TILE + Game.TILE * 0.5, cell.y * Game.TILE + Game.TILE)
 		tuft.position = foot
-		tuft.z_index = int(foot.y) + 1
+		tuft.z_index = 0
 		tuft.set_meta("tall_grass", true)
 		entities.add_child(tuft)
 
