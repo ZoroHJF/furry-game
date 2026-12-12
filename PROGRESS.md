@@ -8,6 +8,7 @@
 
 ## 已完成
 
+- 2026-12-13 Tiled 对象层道具按对象宽高缩放（`prop_tex`/`prop_anim`/角色/tile）；未改尺寸则保持原图。碰撞 footprint 仍按 props.json，不随拉伸变大。
 - 2026-12-13 东图高草遇怪改跟 Tiled：去掉旧矩形 (24,32)–(39,39)；things 中 `tall_grass*` 脚格自动进 `高草` 区且不挡路。探针 `probe_map_zones` / `probe_tiled_east` PASS。
 - 2026-12-13 东图出城落点 Y+2→(49,57)；东图 4 座 `brazier` 火盆加 `type=light`（黄昏/夜晚点光）。探针 `probe_tiled_east` / `probe_tiled_town` PASS。
 - 2026-12-12 东图 Tiled 替换：`map/furry_tiled/east.tmx`（240×240）经 `tiled_east_loader.gd` 接入；回城 warp→town(34,44)；固定遇敌仍读表；高草区沿用旧矩形 (24,32)–(39,39)，用 RK `tall_grass_1/2/3` 铺视觉（可行走、进 `高草` 遇怪区）。旧稀疏 `east_data` 作回退。探针 `probe_tiled_east` PASS。

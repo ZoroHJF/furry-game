@@ -322,22 +322,24 @@ static func _resolve_thing_visual(gid: int, obj: Dictionary) -> Dictionary:
 		var local_id := gid - CHAR_TSX_FIRSTGID
 		## Only the animation-root tile id animates; mid-frames stay static.
 		var frames: Array = _char_anims.get(local_id, [])
+		var cw := float(obj.get("w", 48.0))
+		var ch := float(obj.get("h", 64.0))
 		if not frames.is_empty():
 			return {
 				"kind": "char_anim",
 				"px": px,
 				"py": py,
 				"frames": frames,
-				"w": 48,
-				"h": 64,
+				"w": cw,
+				"h": ch,
 			}
 		return {
 			"kind": "char_atlas",
 			"px": px,
 			"py": py,
 			"atlas": Vector2i(local_id % CHAR_ATLAS_COLS, int(local_id / CHAR_ATLAS_COLS)),
-			"w": 48,
-			"h": 64,
+			"w": cw,
+			"h": ch,
 		}
 	if gid >= TILE_TSX_FIRSTGID:
 		var local_id2 := gid - TILE_TSX_FIRSTGID
@@ -346,8 +348,8 @@ static func _resolve_thing_visual(gid: int, obj: Dictionary) -> Dictionary:
 			"px": px,
 			"py": py,
 			"atlas": Vector2i(local_id2 % ATLAS_COLS, int(local_id2 / ATLAS_COLS)),
-			"w": 32,
-			"h": 32,
+			"w": float(obj.get("w", 32.0)),
+			"h": float(obj.get("h", 32.0)),
 		}
 	var local_prop := gid - PROP_TSX_FIRSTGID
 	var meta: Dictionary = _prop_meta.get(local_prop, {})
@@ -358,6 +360,7 @@ static func _resolve_thing_visual(gid: int, obj: Dictionary) -> Dictionary:
 			"px": px,
 			"py": py,
 			"frames": anim_frames,
+			"w": float(obj.get("w", 0.0)),
 			"h": float(obj.get("h", 0.0)),
 		}
 	var path := str(meta.get("path", ""))

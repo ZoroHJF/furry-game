@@ -722,6 +722,7 @@ func _spawn_tiled_things(things: Array) -> void:
 		spr.centered = false
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		## Anchor at Tiled foot (py); offset draws the art upward so Y-sort uses the foot.
+		## Scale to Tiled object width/height when set (stretch in Tiled = in-game size).
 		if kind == "prop_tex":
 			var tex: Texture2D = _Art.load_texture(str(th.get("path", "")))
 			if tex == null:
@@ -729,6 +730,7 @@ func _spawn_tiled_things(things: Array) -> void:
 			spr.texture = tex
 			spr.position = Vector2(px, py)
 			spr.offset = Vector2(0, -float(tex.get_height()))
+			_apply_tiled_object_scale(spr, th, float(tex.get_width()), float(tex.get_height()))
 			spr.z_index = z
 		elif kind == "char_atlas" and char_tex != null:
 			var atlas := AtlasTexture.new()
@@ -738,6 +740,7 @@ func _spawn_tiled_things(things: Array) -> void:
 			spr.texture = atlas
 			spr.position = Vector2(px, py)
 			spr.offset = Vector2(0, -64.0)
+			_apply_tiled_object_scale(spr, th, 48.0, 64.0)
 			spr.z_index = z
 		elif kind == "tile_atlas" and tile_tex != null:
 			var atlas2 := AtlasTexture.new()
@@ -747,6 +750,7 @@ func _spawn_tiled_things(things: Array) -> void:
 			spr.texture = atlas2
 			spr.position = Vector2(px, py)
 			spr.offset = Vector2(0, -32.0)
+			_apply_tiled_object_scale(spr, th, 32.0, 32.0)
 			spr.z_index = z
 		else:
 			continue
@@ -760,6 +764,17 @@ func _tiled_thing_z(th: Dictionary) -> int:
 	return 0
 
 
+## Match Tiled object size; keep native size when w/h missing or invalid.
+func _apply_tiled_object_scale(node: Node2D, th: Dictionary, native_w: float, native_h: float) -> void:
+	if native_w <= 0.0 or native_h <= 0.0:
+		return
+	var ow := float(th.get("w", 0.0))
+	var oh := float(th.get("h", 0.0))
+	if ow <= 0.0 or oh <= 0.0:
+		return
+	node.scale = Vector2(ow / native_w, oh / native_h)
+
+
 func _make_prop_anim_sprite(th: Dictionary) -> Node2D:
 	var frames_data: Array = th.get("frames", [])
 	if frames_data.is_empty():
@@ -769,12 +784,14 @@ func _make_prop_anim_sprite(th: Dictionary) -> Node2D:
 	frames.set_animation_loop("loop", true)
 	## duration is relative; with speed=1 FPS, relative = seconds on screen.
 	frames.set_animation_speed("loop", 1.0)
+	var max_w := 0
 	var max_h := 0
 	for i in frames_data.size():
 		var fd: Dictionary = frames_data[i]
 		var tex: Texture2D = _Art.load_texture(str(fd.get("path", "")))
 		if tex == null:
 			continue
+		max_w = maxi(max_w, tex.get_width())
 		max_h = maxi(max_h, tex.get_height())
 		var ms := maxi(1, int(fd.get("ms", 120)))
 		frames.add_frame("loop", tex, float(ms) / 1000.0)
@@ -787,11 +804,9 @@ func _make_prop_anim_sprite(th: Dictionary) -> Node2D:
 	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var px := float(th.get("px", 0.0))
 	var py := float(th.get("py", 0.0))
-	var h := float(th.get("h", 0.0))
-	if h <= 0.0:
-		h = float(max_h)
 	anim.position = Vector2(px, py)
-	anim.offset = Vector2(0, -h)
+	anim.offset = Vector2(0, -float(max_h))
+	_apply_tiled_object_scale(anim, th, float(maxi(max_w, 1)), float(maxi(max_h, 1)))
 	anim.z_index = _tiled_thing_z(th)
 	anim.play("loop")
 	return anim
@@ -825,6 +840,7 @@ func _make_char_anim_sprite(th: Dictionary, char_tex: Texture2D) -> Node2D:
 	var py := float(th.get("py", 0.0))
 	anim.position = Vector2(px, py)
 	anim.offset = Vector2(0, -64.0)
+	_apply_tiled_object_scale(anim, th, 48.0, 64.0)
 	anim.z_index = _tiled_thing_z(th)
 	anim.play("loop")
 	return anim

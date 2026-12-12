@@ -341,6 +341,7 @@ static func _resolve_visual(gid: int, obj: Dictionary, tile_first: int, prop_fir
 				"px": px,
 				"py": py,
 				"frames": anim_frames,
+				"w": float(obj.get("w", 0.0)),
 				"h": float(obj.get("h", 0.0)),
 			}
 		var path := str(meta.get("path", ""))
@@ -362,8 +363,8 @@ static func _resolve_visual(gid: int, obj: Dictionary, tile_first: int, prop_fir
 		"px": px,
 		"py": py,
 		"atlas": Vector2i(local_tile % ATLAS_COLS, int(local_tile / ATLAS_COLS)),
-		"w": 32,
-		"h": 32,
+		"w": float(obj.get("w", 32.0)),
+		"h": float(obj.get("h", 32.0)),
 	}
 
 
