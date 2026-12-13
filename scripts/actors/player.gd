@@ -60,11 +60,28 @@ func set_leader(id: String) -> void:
 		_walk.set_facing(facing)
 
 
+func walk_frame_sec() -> float:
+	## 6-frame gait spans two grid steps; legacy 4-frame sheets keep the old cadence.
+	if _walk == null:
+		return Game.WALK_FRAME_SEC
+	var n: int = int(_walk.frame_count())
+	if n >= 6:
+		return Game.STEP_SEC * 2.0 / float(n)
+	return Game.WALK_FRAME_SEC
+
+
 func walk_frame() -> int:
 	## Presentation frame for followers; 0 when idle.
 	if _walk == null or not moving:
 		return 0
-	return _walk.current_frame(Game.WALK_FRAME_SEC)
+	return _walk.current_frame(walk_frame_sec())
+
+
+func walk_phase() -> float:
+	## 0..1 gait phase for followers with their own frame counts.
+	if _walk == null or not moving:
+		return 0.0
+	return _walk.current_phase(walk_frame_sec())
 
 
 func _snap_camera() -> void:
@@ -95,7 +112,7 @@ func _physics_process(delta: float) -> void:
 	if moving:
 		move_t += delta / Game.STEP_SEC
 		if _walk:
-			_walk.tick(delta, Game.WALK_FRAME_SEC)
+			_walk.tick(delta, walk_frame_sec())
 		if move_t >= 1.0:
 			move_t = 1.0
 			moving = false
@@ -108,8 +125,6 @@ func _physics_process(delta: float) -> void:
 				world.on_player_step_finished(from_cell, facing)
 			if world and world.has_method("on_player_cell"):
 				world.on_player_cell(cell)
-			if _walk:
-				_walk.apply_idle()
 		else:
 			global_position = from_pos.lerp(to_pos, move_t)
 		z_index = 0
@@ -118,12 +133,14 @@ func _physics_process(delta: float) -> void:
 	var dir := _desired_dir()
 	if dir == Vector2i.ZERO:
 		if _walk:
+			_walk.reset_cycle()
 			_walk.apply_idle()
 		return
 	_face_from_dir(dir)
 	var next := cell + dir
 	if world and world.has_method("is_solid") and world.is_solid(next):
 		if _walk:
+			_walk.reset_cycle()
 			_walk.apply_idle()
 		return
 	_begin_move(next)
@@ -142,6 +159,7 @@ func _desired_dir() -> Vector2i:
 
 
 func _face_from_dir(dir: Vector2i) -> void:
+	var prev := facing
 	if dir.y < 0:
 		facing = "up"
 	elif dir.y > 0:
@@ -152,13 +170,13 @@ func _face_from_dir(dir: Vector2i) -> void:
 		facing = "right"
 	if _walk:
 		_walk.set_facing(facing)
+		if facing != prev:
+			_walk.reset_cycle()
 
 
 func _begin_move(next: Vector2i) -> void:
 	moving = true
 	move_t = 0.0
-	if _walk:
-		_walk.reset_cycle()
 	from_pos = Game.cell_to_world(cell)
 	to_pos = Game.cell_to_world(next)
 	set_meta("next_cell", next)

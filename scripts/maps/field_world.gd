@@ -342,20 +342,18 @@ func _update_follower_poses() -> void:
 	if player == null:
 		return
 	var line: Array = Game.deployed_ids()
-	var frame := 0
-	if player.moving and player.has_method("walk_frame"):
-		frame = int(player.walk_frame())
-	elif player.moving:
-		frame = int(player.walk_t / Game.WALK_FRAME_SEC) % 4
+	var phase := 0.0
+	if player.moving and player.has_method("walk_phase"):
+		phase = float(player.walk_phase())
 	for i in range(1, line.size()):
 		var id := str(line[i])
 		if not _followers.has(id):
 			continue
-		var node = _followers[id]
+		var node = _followers.get(id)
 		if not is_instance_valid(node):
 			continue
 		var spot: Dictionary = _follower_spot(i)
-		node.apply_pose(spot.pos, str(spot.dir), frame)
+		node.apply_pose_phase(spot.pos, str(spot.dir), phase)
 
 
 func try_interact(from: Vector2i, facing: String) -> void:

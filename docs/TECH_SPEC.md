@@ -76,7 +76,7 @@
 
 ### 6.5 美术翻新（已确认规范，代码按批接入）
 
-- 风格与画布：`docs/STYLE_GUIDE.md`（混搭；地图角色统一 **48×64**）。
+- 风格与画布：`docs/STYLE_GUIDE.md`（混搭；地图角色统一 **64×64**）。
 - 分类与路线：`docs/ART_ASSETS_PLAN.md`（主城按 Royal Keep **town** 改造；地砖 **积极**接 Godot TileSet 地形）。
 - 供应商原包：`map/royal_keep/`；运行时经 `assets/` + `ArtCatalog`；逻辑格保持 `Game.TILE = 32`。
 

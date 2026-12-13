@@ -76,13 +76,13 @@
 
 在保持文件名（或同步改 `ArtCatalog`）的前提下：
 
-- `assets/characters/*` 行走帧（目标 **48×64** 单元格、脚底底边之上 4px）、bust、battle、怪物立绘
+- `assets/characters/*` 行走帧（目标 **64×64** 单元格、脚底底边之上 4px）、bust、battle、怪物立绘
 - `assets/tiles/*`（含计划中的 `royal_keep` TileSet atlas）
 - `assets/icons/*`、`assets/fx/*`（战斗）、计划中的 `env_fx/`（场景动画）
 - `assets/buildings/*`、`assets/props/*`、`assets/ui/*`
 - 高清头像/立绘/战斗分目录：`portraits/`、`battle/`（见资产计划）
 
-地图角色画布：**英雄与 NPC 统一 48×64**（与 Royal Keep 相同），不再使用双轨尺寸。
+地图角色画布：**英雄与 NPC 统一 64×64**（与 Royal Keep 相同），不再使用双轨尺寸。
 
 ## 5. 可能需要重调的配置
 

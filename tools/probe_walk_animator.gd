@@ -32,6 +32,27 @@ func _run() -> void:
 		push_error("WalkAnimator tick frame mismatch")
 		ok = false
 
+	anim.load_member("ray")
+	if anim.frame_count() != 6:
+		push_error("ray expected 6 walk frames, got %d" % anim.frame_count())
+		ok = false
+	var ray_frames: Dictionary = vis.load_walk_frames("ray")
+	for dir in ["down", "up", "right", "left"]:
+		var list: Array = ray_frames.get(dir, [])
+		if list.size() != 6:
+			push_error("ray %s expected 6 frames, got %d" % [dir, list.size()])
+			ok = false
+			continue
+		for tex in list:
+			if tex == null or tex.get_width() != 64 or tex.get_height() != 64:
+				push_error("ray %s frame expected 64x64" % dir)
+				ok = false
+				break
+	var zoro_frames: Dictionary = vis.load_walk_frames("zoro")
+	if zoro_frames.get("down", []).size() != 4:
+		push_error("zoro legacy 4-frame set changed")
+		ok = false
+
 	var fx = fx_scr.new()
 	if not fx.has_method("play_skill_fx") or not fx.has_method("hit_react"):
 		push_error("BattleFx missing play_skill_fx/hit_react contract")

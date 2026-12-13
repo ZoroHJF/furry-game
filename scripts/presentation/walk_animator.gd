@@ -48,6 +48,19 @@ func current_frame(frame_sec: float) -> int:
 	return _ActorVisual.walk_frame_index(walk_t, frame_sec, frame_count())
 
 
+func current_phase(frame_sec: float) -> float:
+	## 0..1 gait phase; lets followers with a different frame count stay in step.
+	var cycle := frame_sec * float(frame_count())
+	if cycle <= 0.0:
+		return 0.0
+	return fmod(walk_t / cycle, 1.0)
+
+
+func apply_phase(phase: float) -> void:
+	var n := frame_count()
+	apply_frame(int(floor(phase * float(n))) % n)
+
+
 func frame_count() -> int:
 	var list: Array = frames.get(facing, frames.get("down", []))
 	return maxi(1, list.size())

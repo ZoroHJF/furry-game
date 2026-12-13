@@ -29,11 +29,12 @@ func _run() -> void:
 		if gd.battle_art_path(id) != battle:
 			push_error("GameData.battle_art_path mismatch for %s" % id)
 			ok = false
+		var want_frames := 6 if id == "ray" else 4
 		var frames: Dictionary = vis.load_walk_frames(id)
 		for dir in ["down", "up", "left", "right"]:
 			var list: Array = frames.get(dir, [])
-			if list.size() != 4:
-				push_error("walk frames size for %s %s" % [id, dir])
+			if list.size() != want_frames:
+				push_error("walk frames size for %s %s: %d" % [id, dir, list.size()])
 				ok = false
 			elif list[0] == null:
 				push_error("walk frame 0 null for %s %s" % [id, dir])

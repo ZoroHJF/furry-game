@@ -33,13 +33,24 @@ func setup(id: String) -> void:
 
 
 func apply_pose(world_pos: Vector2, face: String, frame: int) -> void:
+	_place(world_pos, face)
+	if _walk:
+		_walk.apply_frame(frame)
+
+
+func apply_pose_phase(world_pos: Vector2, face: String, phase: float) -> void:
+	_place(world_pos, face)
+	if _walk:
+		_walk.apply_phase(phase)
+
+
+func _place(world_pos: Vector2, face: String) -> void:
 	facing = face if face in ["up", "down", "left", "right"] else "down"
 	global_position = world_pos
 	## Same z band as player so Entities Y-sort works with walls.
 	z_index = 0
 	if _walk:
 		_walk.set_facing(facing)
-		_walk.apply_frame(frame)
 
 
 func apply_frame(index: int) -> void:

@@ -17,6 +17,7 @@ const UI_DIR := "res://assets/ui/"
 
 const _WALK_DIRS := ["down", "up", "right", "left"]
 const _WALK_SUFFIXES := ["", "-1", "", "-3"]
+const _WALK6_FRAMES := 6
 
 ## Map visual ids that live under props/ even when used as "buildings" (e.g. well).
 const _BUILDING_IN_PROPS := {
@@ -79,6 +80,13 @@ static func walk_frame_paths(member_id: String) -> Dictionary:
 	var prefix := walk_prefix(member_id)
 	var out: Dictionary = {}
 	for dir in _WALK_DIRS:
+		var six: Array = []
+		for i in _WALK6_FRAMES:
+			## Zero-padded: legacy 4-frame sheets already use "{id}-{dir}-1/-3.png".
+			six.append("%s%s-%s-%02d.png" % [CHAR_DIR, prefix, dir, i])
+		if _exists(str(six[0])):
+			out[dir] = six
+			continue
 		var frames: Array = []
 		for suf in _WALK_SUFFIXES:
 			frames.append("%s%s-%s%s.png" % [CHAR_DIR, prefix, dir, suf])

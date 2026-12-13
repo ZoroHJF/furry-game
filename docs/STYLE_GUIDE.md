@@ -28,13 +28,15 @@
 
 | 项 | 标准 |
 |----|------|
-| 单元格 | **48×64 px** |
+| 单元格 | **64×64 px** |
 | 脚底锚点 | 水平居中；脚底在单元格底边之上 **4 px** |
 | 方向 | 四向：down / up / right / left |
 | 动画（目标） | 待机、行走；攻击动作本阶段不做（包内有 attack 可作参考，英雄暂不要求） |
 | 帧数目标 | 对齐包内建议：idle 约 4 帧、walk 约 6 帧（现工程仍为 4 帧行走时可逐步迁移） |
 
-注意：统一的是画布与锚点，**不**强制所有角色同一身高比例；体型差异画在 48×64 格内。
+注意：统一的是画布与锚点，**不**强制所有角色同一身高比例；体型差异画在 64×64 格内。
+
+交件：可按 **900×1200**（3:4）透明底四向 GIF（每向 6 帧）继续提交。落地时整段素材统一缩放与平移，**禁止逐帧裁切、缩放或重新对脚**；细则见 `docs/ART_ASSETS_PLAN.md` §3.4。
 
 旧资源（如佐罗约 112×112）视为遗留，翻新时按本表重出或缩放对齐脚点，不以旧尺寸为规范。
 
@@ -73,7 +75,7 @@
 
 ## 英文提示词摘要（地图像素）
 
-High-detail pixel art, top-down 3/4 medieval fantasy town on a 32px grid. Dark outlines, clear clusters, no blur. Characters fit 48×64 cells, feet centered 4px above the bottom edge. Warm readable palette. Reference pack: Royal Keep style castle town.
+High-detail pixel art, top-down 3/4 medieval fantasy town on a 32px grid. Dark outlines, clear clusters, no blur. Characters fit 64×64 cells, feet centered 4px above the bottom edge. Warm readable palette. Reference pack: Royal Keep style castle town.
 
 ## 英文提示词摘要（高清角色）
 

@@ -8,6 +8,8 @@
 
 ## 已完成
 
+- 2026-12-14 磊场地行走接入：`角色MP4\磊\磊完成图` 四方向 6 帧 GIF 转 **64×64** 透明 PNG（`assets/characters/ray-{dir}-00..05.png`，脚底居中、底边留 4px）。画布宽度由 48 调到 64（高度仍 64），让侧向尾巴在脚居中的前提下完整放下；`STYLE_GUIDE` 与相关文档同步。转换用整方向统一缩放与统一偏移（源 GIF 各帧本身对齐），不做逐帧包围盒缩放/对脚，避免帧间抖动；`ArtCatalog` 自动优先 6 帧命名；`player` 6 帧步态跨两格、方向切换重置；`follower` 改用 0..1 phase 同步，避免不同帧数被截断。旧 112×112 磊素材保留可回滚；肖像/战斗立绘未换。探针 `probe_walk_animator` / `probe_art_catalog` / `probe_follow` / `probe_map_visuals` PASS。900×1200 交件与“整段统一缩放、禁止逐帧重组”的落地规则已写入 `STYLE_GUIDE` 与 `ART_ASSETS_PLAN` §3.4。
+- 2026-12-13 美术阶段 C 预览：按磊设定图出单张向下待机；`assets/preview/ray-idle-down-preview-hi.png`、`ray-idle-down-48.png`（48×64）、`ray-idle-down-56x80.png`（56×80，脚底上 5px）、`ray-idle-down-64x96.png`（64×96）。未接 Catalog；完整帧后补。画布规格待策划在 48/56/64 间选定。
 - 2026-12-13 Tiled 对象层道具按对象宽高缩放（`prop_tex`/`prop_anim`/角色/tile）；未改尺寸则保持原图。碰撞 footprint 仍按 props.json，不随拉伸变大。
 - 2026-12-13 东图高草遇怪改跟 Tiled：去掉旧矩形 (24,32)–(39,39)；things 中 `tall_grass*` 脚格自动进 `高草` 区且不挡路。探针 `probe_map_zones` / `probe_tiled_east` PASS。
 - 2026-12-13 东图出城落点 Y+2→(49,57)；东图 4 座 `brazier` 火盆加 `type=light`（黄昏/夜晚点光）。探针 `probe_tiled_east` / `probe_tiled_town` PASS。
@@ -23,7 +25,7 @@
 - 2026-12-12 美术 B3（已回退接线）：曾接入 RK 建筑 remap 与南墙地形；因门格错位/遮挡/拉伸问题按方案 A 撤回字段使用。
 - 2026-12-12 美术 B2：主城南门内侧+广场条（x28–43,y36–44）用 Royal Keep Terrain 覆盖；`GroundRoyal` + `royal_keep_pilot.gd`；碰撞/传送/门不变。探针 `probe_royal_keep_pilot` PASS（144 格/60 石板）。
 - 2026-12-12 美术 B1：Royal Keep TileSet 工程内副本 `assets/tiles/royal_keep/`（透明边 + baked）；`ArtCatalog.royal_keep_tileset_path` / `load_royal_keep_tileset`；探针 `probe_royal_keep_tileset` PASS（32×32、8 地形、Nearest）。
-- 2026-12-12 美术规范锁定（仅文档）：混搭画风；地图角色统一 **48×64**（取消英雄/NPC 双轨）；主城按 Royal Keep **town** 改造；地砖 **积极**接 Godot TileSet。`docs/STYLE_GUIDE.md` 重写；新增 `docs/ART_ASSETS_PLAN.md`；`TECH_SPEC` / `PRESENTATION_LAYER` 交叉引用。
+- 2026-12-12 美术规范锁定（仅文档）：混搭画风；地图角色统一 **48×64**（2026-12-14 改为 64×64，见上；取消英雄/NPC 双轨）；主城按 Royal Keep **town** 改造；地砖 **积极**接 Godot TileSet。`docs/STYLE_GUIDE.md` 重写；新增 `docs/ART_ASSETS_PLAN.md`；`TECH_SPEC` / `PRESENTATION_LAYER` 交叉引用。
 - 2026-12-12 战斗状态 C0 验收：核对 `statpct`/`skip`/`heal` 全链路已接线；修逃跑失败未 `tick`（状态会多撑一回合）。探针 `probe_battle_status` + 回归 `probe_monster_ai` / `probe_battle_ext` / `probe_formation` / `probe_battle_fx` PASS。状态图标 UI、新效果类型仍后补。
 - 2026-12-11 Boss AI（中量）：`ai=boss` 按 HP>50% / ≤50% 切换偏好（阶段1偏纯控制，阶段2偏高伤）；强技能轮换；少用普攻；极残血才自奶。Excel 牛头人已设 `boss`+6 技能并重导出。探针 `probe_monster_ai` PASS。完整 FSM/蓄力仍暂缓。
 - 2026-12-11 战斗状态阶段 C0：`battle_status.gd` 结算 `skill_effects` 的 `statpct`/`skip`/`heal`；打击读修正攻击防御；禁行动跳过；开战/结束清空；纯变化技可只命中上状态；AI 已有同减益 −40。探针 `probe_battle_status` / `probe_monster_ai` PASS。
