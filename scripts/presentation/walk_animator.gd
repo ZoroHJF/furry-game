@@ -6,10 +6,20 @@ extends RefCounted
 
 const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 
+## 1 px lift, eased; feet never drop below the walk baseline.
+const IDLE_BOB_PX := 1.0
+const IDLE_BOB_SEC := 1.4
+
+## Neutral walk frame per direction: both feet planted, no obvious stride.
+## Standing reuses walk art, so size and foot line match without extra assets.
+const REST_FRAME := {"down": 4, "up": 4, "right": 0, "left": 4}
+
 var sprite: Sprite2D
 var frames: Dictionary = {}
 var facing: String = "down"
 var walk_t: float = 0.0
+var idle_t: float = 0.0
+var idle_active := false
 var member_id: String = ""
 
 
@@ -20,6 +30,8 @@ func bind(spr: Sprite2D) -> void:
 func load_member(id: String) -> void:
 	member_id = id if id != "" else "zoro"
 	frames = _ActorVisual.load_walk_frames(member_id)
+	idle_active = false
+	idle_t = 0.0
 	apply_idle()
 
 
@@ -37,15 +49,59 @@ func tick(delta: float, frame_sec: float) -> void:
 
 
 func apply_idle() -> void:
-	apply_frame(0)
+	## Enter (or refresh) the standing pose without restarting the bob mid-cycle.
+	if sprite == null:
+		return
+	if not idle_active:
+		idle_active = true
+		idle_t = 0.0
+		_bob(0.0)
+	_ActorVisual.apply_walk_frame(sprite, frames, facing, rest_frame())
+
+
+func tick_idle(delta: float) -> void:
+	## Called every physics frame while standing; keeps the bob running and picks
+	## up facing changes made while blocked.
+	if sprite == null:
+		return
+	if not idle_active:
+		idle_active = true
+		idle_t = 0.0
+	idle_t += delta
+	_bob(-IDLE_BOB_PX * 0.5 * (1.0 - cos(TAU * idle_t / IDLE_BOB_SEC)))
+	_ActorVisual.apply_walk_frame(sprite, frames, facing, rest_frame())
+
+
+func resume_walk(frame_sec: float) -> void:
+	## First frame of a step: show a gait frame now, so the standing pose never
+	## shows while the actor is already moving.
+	apply_frame(current_frame(frame_sec))
+
+
+func stop_idle() -> void:
+	idle_active = false
+	idle_t = 0.0
+	_bob(0.0)
 
 
 func apply_frame(index: int) -> void:
+	stop_idle()
 	_ActorVisual.apply_walk_frame(sprite, frames, facing, index)
+
+
+func _bob(dy: float) -> void:
+	if sprite:
+		sprite.position.y = dy
 
 
 func current_frame(frame_sec: float) -> int:
 	return _ActorVisual.walk_frame_index(walk_t, frame_sec, frame_count())
+
+
+func rest_frame() -> int:
+	## Neutral frame for the current facing; legacy 4-frame sheets fall back to 0.
+	var idx: int = int(REST_FRAME.get(facing, 0))
+	return idx if idx < frame_count() else 0
 
 
 func current_phase(frame_sec: float) -> float:

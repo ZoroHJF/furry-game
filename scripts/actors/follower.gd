@@ -7,6 +7,7 @@ const _WalkAnimator = preload("res://scripts/presentation/walk_animator.gd")
 var member_id: String = ""
 var facing: String = "down"
 var _walk = null
+var _idle_mode := false
 var _sprite: Sprite2D
 var _shadow: Polygon2D
 
@@ -33,15 +34,29 @@ func setup(id: String) -> void:
 
 
 func apply_pose(world_pos: Vector2, face: String, frame: int) -> void:
+	_idle_mode = false
 	_place(world_pos, face)
 	if _walk:
 		_walk.apply_frame(frame)
 
 
 func apply_pose_phase(world_pos: Vector2, face: String, phase: float) -> void:
+	_idle_mode = false
 	_place(world_pos, face)
 	if _walk:
 		_walk.apply_phase(phase)
+
+
+func apply_idle_pose(world_pos: Vector2, face: String) -> void:
+	_idle_mode = true
+	_place(world_pos, face)
+	if _walk:
+		_walk.apply_idle()
+
+
+func _process(delta: float) -> void:
+	if _idle_mode and _walk:
+		_walk.tick_idle(delta)
 
 
 func _place(world_pos: Vector2, face: String) -> void:
@@ -54,6 +69,7 @@ func _place(world_pos: Vector2, face: String) -> void:
 
 
 func apply_frame(index: int) -> void:
+	_idle_mode = false
 	if _walk:
 		_walk.apply_frame(index)
 

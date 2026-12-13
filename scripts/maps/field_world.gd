@@ -342,8 +342,13 @@ func _update_follower_poses() -> void:
 	if player == null:
 		return
 	var line: Array = Game.deployed_ids()
+	## Count the one-frame gap between grid steps as walking, or followers flash
+	## their standing pose at every cell boundary.
+	var walking: bool = player.moving
+	if not walking and player.has_method("wants_walk"):
+		walking = bool(player.wants_walk())
 	var phase := 0.0
-	if player.moving and player.has_method("walk_phase"):
+	if walking and player.has_method("walk_phase"):
 		phase = float(player.walk_phase())
 	for i in range(1, line.size()):
 		var id := str(line[i])
@@ -353,7 +358,10 @@ func _update_follower_poses() -> void:
 		if not is_instance_valid(node):
 			continue
 		var spot: Dictionary = _follower_spot(i)
-		node.apply_pose_phase(spot.pos, str(spot.dir), phase)
+		if walking:
+			node.apply_pose_phase(spot.pos, str(spot.dir), phase)
+		else:
+			node.apply_idle_pose(spot.pos, str(spot.dir))
 
 
 func try_interact(from: Vector2i, facing: String) -> void:

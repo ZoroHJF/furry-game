@@ -79,9 +79,24 @@ func walk_frame() -> int:
 
 func walk_phase() -> float:
 	## 0..1 gait phase for followers with their own frame counts.
-	if _walk == null or not moving:
+	if _walk == null:
 		return 0.0
 	return _walk.current_phase(walk_frame_sec())
+
+
+func wants_walk() -> bool:
+	## True on the single frame between two grid steps too, so followers keep their
+	## walk pose instead of flashing the standing one at every cell boundary.
+	if moving:
+		return true
+	if Game.transitioning or Game.input_blocked():
+		return false
+	var dir := _desired_dir()
+	if dir == Vector2i.ZERO:
+		return false
+	if world and world.has_method("is_solid") and world.is_solid(cell + dir):
+		return false
+	return true
 
 
 func _snap_camera() -> void:
@@ -107,6 +122,9 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if Game.input_blocked():
+		## Menus / battle own the input; keep the standing bob alive.
+		if _walk and not moving:
+			_walk.tick_idle(delta)
 		return
 
 	if moving:
@@ -130,20 +148,18 @@ func _physics_process(delta: float) -> void:
 		z_index = 0
 		return
 
+	## Not moving yet: a step may start this frame. Stand only when it does not, so
+	## the frame between two steps keeps the walk texture instead of showing idle.
 	var dir := _desired_dir()
-	if dir == Vector2i.ZERO:
-		if _walk:
-			_walk.reset_cycle()
-			_walk.apply_idle()
-		return
-	_face_from_dir(dir)
-	var next := cell + dir
-	if world and world.has_method("is_solid") and world.is_solid(next):
-		if _walk:
-			_walk.reset_cycle()
-			_walk.apply_idle()
-		return
-	_begin_move(next)
+	if dir != Vector2i.ZERO:
+		_face_from_dir(dir)
+		var next := cell + dir
+		if not (world and world.has_method("is_solid") and world.is_solid(next)):
+			_begin_move(next)
+			return
+	if _walk:
+		_walk.reset_cycle()
+		_walk.tick_idle(delta)
 
 
 func _desired_dir() -> Vector2i:
@@ -180,6 +196,8 @@ func _begin_move(next: Vector2i) -> void:
 	from_pos = Game.cell_to_world(cell)
 	to_pos = Game.cell_to_world(next)
 	set_meta("next_cell", next)
+	if _walk:
+		_walk.resume_walk(walk_frame_sec())
 
 
 func _rebuild_shadow() -> void:

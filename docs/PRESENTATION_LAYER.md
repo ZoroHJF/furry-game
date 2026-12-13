@@ -51,7 +51,7 @@
 - 地图几何与表现仍同文件（`*_data.gd`），但路径已改为 `visual` / `monster_id`，由 `ArtCatalog` 解析（**H-A 已缓解**）
 - `field_world` 同时负责碰撞逻辑与贴图生成
 - 标题 / 任务书 / 城墙路径已进 Catalog（**M-A 已缓解**）；`ui_style` 扁平色主题仍非换图皮肤
-- 行走表现在 `WalkAnimator`；战斗表现契约为 `BattleFx.play_skill_fx` / `hit_react`（**H-B 已缓解**）。尚未接入 AnimationPlayer
+- 行走 / 待机表现在 `WalkAnimator`（待机复用各方向中立行走帧 `REST_FRAME`，站立时 1px 上下浮动）；格子间那一帧保持行走帧，`player.gd` 只在“这一帧不起步”时才进待机，跟随者用 `Player.wants_walk()` 判断。战斗表现契约为 `BattleFx.play_skill_fx` / `hit_react`（**H-B 已缓解**）。尚未接入 AnimationPlayer
 - `menu_screens.gd` 暂不拆分（见 `TECH_SPEC` §6）
 
 换 tileset / 建筑图时：替换 PNG 或改 Catalog stem；脚点不对时调 `overhang` / `scale_h` / 墙铺法，**不必**改遇怪与任务脚本。
@@ -90,6 +90,7 @@
 - 城墙纹理尺寸与 32px 铺满约定
 - 半身像构图若不再是「顶中裁方」，改 `ActorVisual.bust_atlas`
 - 行走帧若改为精灵表，改 `ArtCatalog.walk_frame_paths` + `ActorVisual.load_walk_frames`
+- 中立待机帧选择变化，改 `WalkAnimator.REST_FRAME`；跟随切行走/待机的判定改 `Player.wants_walk`
 
 ---
 

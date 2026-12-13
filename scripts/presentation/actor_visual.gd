@@ -33,12 +33,17 @@ static func apply_walk_frame(sprite: Sprite2D, frames: Dictionary, facing: Strin
 	if list.is_empty():
 		return
 	var tex: Texture2D = list[clampi(index, 0, list.size() - 1)]
+	_fit_sprite(sprite, tex)
+
+
+static func _fit_sprite(sprite: Sprite2D, tex: Texture2D) -> void:
+	if sprite == null or tex == null:
+		return
 	sprite.texture = tex
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if tex:
-		# 64x64 canvas leaves 4 px under the feet; +11 matches the player foot baseline.
-		var foot_pad := 11.0 if tex.get_height() <= 64 else 8.0
-		sprite.offset = Vector2(0, -tex.get_height() * 0.5 + foot_pad)
+	# 64x64 canvas leaves 4 px under the feet; +11 matches the player foot baseline.
+	var foot_pad := 11.0 if tex.get_height() <= 64 else 8.0
+	sprite.offset = Vector2(0, -tex.get_height() * 0.5 + foot_pad)
 
 
 static func bust_atlas(path: String) -> AtlasTexture:
