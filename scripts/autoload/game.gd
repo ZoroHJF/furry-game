@@ -576,6 +576,9 @@ func wear_gear(who: String, gear_id: String) -> String:
 	var gear_def: Dictionary = _GameData.gear_by_id(gear_id)
 	if gear_def.is_empty() or item_count(gear_id) <= 0:
 		return ""
+	var need_lv := int(gear_def.get("wear_level", 0))
+	if need_lv > 0 and int(member(who).get("level", 1)) < need_lv:
+		return "%s需要 %d 级才能穿戴。" % [str(gear_def.name), need_lv]
 	if not gear_sets.has(who):
 		gear_sets[who] = _GameData.empty_gear_set()
 	var slot := str(gear_def.slot)

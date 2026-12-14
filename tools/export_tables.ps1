@@ -56,6 +56,7 @@ $ZH = @{
   Dur = (Z 0x6301,0x7EED)
   Explain = (Z 0x8BF4,0x660E)
   GearType = (Z 0x88C5,0x5907,0x7C7B,0x578B)
+  WearLevel = (Z 0x7A7F,0x6234,0x7B49,0x7EA7)
   Price = (Z 0x552E,0x4EF7)
   Quality = (Z 0x54C1,0x8D28)
   Crit = (Z 0x66B4,0x51FB)
@@ -360,6 +361,7 @@ foreach ($row in $gearData.rows) {
   $slot = ''; if ($TypeToSlot.ContainsKey($type)) { $slot = $TypeToSlot[$type] }
   $gear += ,@{
     id=$gid; name=(RGet $row $ZH.Name); slot=$slot; type=$type
+    wear_level=(To-Int (RGet $row $ZH.WearLevel) 0)
     atk=(To-Int (RGet $row $ZH.Atk) 0); def=(To-Int (RGet $row $ZH.Def) 0); spd=(To-Int (RGet $row $ZH.Spd) 0)
     hp=(To-Int (RGet $row $ZH.HP) 0); mp=(To-Int (RGet $row $ZH.MP) 0)
     crit=(To-Int (RGet $row $ZH.Crit) 0); tough=(To-Int (RGet $row $ZH.Tough) 0)

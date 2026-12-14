@@ -971,10 +971,23 @@ func _gear_desc_text(gear_def: Dictionary) -> String:
 	return "还没有说明。"
 
 
-func _format_gear_info_text(gear_def: Dictionary) -> String:
+func _gear_wear_level(gear_def: Dictionary) -> int:
+	return maxi(0, int(gear_def.get("wear_level", 0)))
+
+
+func _gear_level_ok(who: String, gear_def: Dictionary) -> bool:
+	var need := _gear_wear_level(gear_def)
+	if need <= 0 or who == "":
+		return true
+	return int(Game.member(who).get("level", 1)) >= need
+
+
+func _format_gear_info_text(gear_def: Dictionary, include_wear: bool = true) -> String:
 	## Shared copy for bag preview and gear popup body.
 	var lines := PackedStringArray()
 	lines.append("售价：%d 金币" % int(gear_def.get("price", 0)))
+	if include_wear:
+		lines.append("穿戴等级：%d" % _gear_wear_level(gear_def))
 	lines.append("")
 	lines.append("属性加成")
 	var stats: PackedStringArray = _GameData.gear_stat_lines(gear_def)
@@ -1052,10 +1065,24 @@ func _show_gear_popup(gear_id: String) -> void:
 	panel.add_child(icon)
 	_label(panel, str(gear_def.get("name", gear_id)), 112, 28, content_w - 80.0, 36, 28)
 
-	var body := _label(panel, _format_gear_info_text(gear_def), 32, 104, content_w, 340, 20)
+	var who := _gear_who
+	var wear_row := HBoxContainer.new()
+	wear_row.position = Vector2(112, 68)
+	wear_row.size = Vector2(content_w - 80.0, 24)
+	wear_row.add_theme_constant_override("separation", 0)
+	panel.add_child(wear_row)
+	var wear_pre := Label.new()
+	wear_pre.text = "穿戴等级："
+	_Ui.apply_label(wear_pre, 18, Color("c4a882"))
+	wear_row.add_child(wear_pre)
+	var wear_num := Label.new()
+	wear_num.text = str(_gear_wear_level(gear_def))
+	_Ui.apply_label(wear_num, 18, Color("f6e7c1") if _gear_level_ok(who, gear_def) else Color("e04848"))
+	wear_row.add_child(wear_num)
+
+	var body := _label(panel, _format_gear_info_text(gear_def, false), 32, 104, content_w, 340, 20)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	var who := _gear_who
 	var gid := gear_id
 	var wearing := _is_wearing_gear(who, gid)
 	var action_btn := Button.new()
@@ -1379,6 +1406,7 @@ func _show_shop_preview(preview) -> void:
 		for d in desc:
 			lines2.append(str(d))
 	if str(item_def.get("cat", "")) == "gear" or not _GameData.gear_by_id(key).is_empty():
+		lines2.append("穿戴等级：%d" % _gear_wear_level(item_def))
 		if lines2.size() <= 2:
 			lines2.append(_GameData.gear_note())
 		for s in _GameData.gear_stat_lines(item_def):

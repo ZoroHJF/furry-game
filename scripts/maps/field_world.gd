@@ -12,6 +12,11 @@ const FOLLOW_GAP := 3
 const FOLLOW_MAX := 16
 const TALL_GRASS_TAG := "高草"
 const ATMOSPHERE_REFRESH_SEC := 30.0
+const BGM_BY_MAP := {
+	"town": "res://assets/audio/bgm/main_town.mp3",
+	"east": "res://assets/audio/bgm/east.mp3",
+}
+const TITLE_BGM := "res://assets/audio/bgm/index.mp3"
 
 @onready var ground_layer: TileMapLayer = $Ground
 @onready var ground_royal: TileMapLayer = $GroundRoyal
@@ -43,6 +48,8 @@ var _atmosphere_tick: float = 0.0
 var _light_root: Node2D = null
 var _point_lights: Array = []
 var _light_tex: Texture2D = null
+var _bgm_player: AudioStreamPlayer = null
+var _bgm_path: String = ""
 ## Tile layers that must Y-sort with the player (walls/faces). Parent: Entities.
 const TILED_OCCLUSION_LAYERS := {
 	"wall": true,
@@ -60,6 +67,11 @@ func _ready() -> void:
 	Game.minotaur_cleared.connect(_on_minotaur_cleared)
 	Game.party_changed.connect(_on_party_changed)
 	_ensure_atmosphere()
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.name = "BgmPlayer"
+	add_child(_bgm_player)
+	Game.title_opened.connect(_play_current_bgm)
+	Game.title_closed.connect(_play_current_bgm)
 	_reload()
 
 
@@ -69,6 +81,22 @@ func _process(delta: float) -> void:
 	if _atmosphere_tick >= ATMOSPHERE_REFRESH_SEC:
 		_atmosphere_tick = 0.0
 		_apply_atmosphere()
+
+
+func _play_current_bgm() -> void:
+	## Title screen plays index; maps without an entry (rooms) keep the current track.
+	var path: String = TITLE_BGM if Game.title_open else str(BGM_BY_MAP.get(str(Game.map_id), ""))
+	if path == "" or path == _bgm_path:
+		return
+	var stream: AudioStream = load(path)
+	if stream == null:
+		push_warning("BGM missing: %s" % path)
+		return
+	if stream is AudioStreamMP3:
+		stream.loop = true
+	_bgm_path = path
+	_bgm_player.stream = stream
+	_bgm_player.play()
 
 
 func _reload() -> void:
@@ -120,6 +148,7 @@ func _reload() -> void:
 	_seed_follow()
 	_sync_followers()
 	_apply_atmosphere()
+	_play_current_bgm()
 	_update_debug(spawn)
 	if hint_label:
 		if str(Game.map_id) == "east":
