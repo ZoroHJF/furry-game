@@ -29,7 +29,7 @@ func _run() -> void:
 		if gd.battle_art_path(id) != battle:
 			push_error("GameData.battle_art_path mismatch for %s" % id)
 			ok = false
-		var want_frames := 6 if id == "ray" else 4
+		var want_frames := 4 if id == "shadow" else 6
 		var frames: Dictionary = vis.load_walk_frames(id)
 		for dir in ["down", "up", "left", "right"]:
 			var list: Array = frames.get(dir, [])
@@ -98,6 +98,12 @@ func _run() -> void:
 		if art.load_texture(pp) == null:
 			push_error("prop/wall visual missing %s" % pid)
 			ok = false
+	if art.dialog_portrait_file("zoro", 3) != "":
+		push_error("dialog portrait should be empty until a file exists")
+		ok = false
+	if art.dialog_portrait_file("", 0) != "":
+		push_error("blank dialog portrait id should be empty")
+		ok = false
 	for nid in ["villager-cat", "clerk", "smith", "pastor"]:
 		if art.load_texture(art.npc_sprite_path(nid)) == null:
 			push_error("npc visual missing %s" % nid)

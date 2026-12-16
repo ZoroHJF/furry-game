@@ -22,6 +22,10 @@ var pending_spawn: Vector2i = Vector2i(34, 44)
 var pending_facing: String = "down"
 var return_spot: Vector2i = Vector2i(34, 44)
 var dialog_open: bool = false
+## Who is talking, and which face number to use. speaker "party" = left side, first deployed member.
+## expr 0 (or empty in the sheet) is the default face. Numbers are not tied to a mood list in code.
+var dialog_speaker: String = ""
+var dialog_expr: int = 0
 var transitioning: bool = false
 var in_battle: bool = false
 var menu_open: bool = false
@@ -809,9 +813,11 @@ func leave_room() -> void:
 	goto_map("town", return_spot, "down")
 
 
-func show_dialog(text: String) -> void:
-	## Plain one-shot field chat (no story dialog id).
+func show_dialog(text: String, speaker: String = "") -> void:
+	## Plain one-shot field chat (no story dialog id). expr stays 0; those lines are not in the dialog sheet.
 	active_dialog_id = ""
+	dialog_speaker = speaker
+	dialog_expr = 0
 	dialog_open = true
 	dialog_requested.emit(text)
 	dialog_choices_changed.emit([])
@@ -848,6 +854,8 @@ func close_dialog() -> void:
 	var ended_id := active_dialog_id
 	dialog_open = false
 	active_dialog_id = ""
+	dialog_speaker = ""
+	dialog_expr = 0
 	dialog_choices_changed.emit([])
 	dialog_closed.emit()
 	if ended_id != "":

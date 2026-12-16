@@ -49,9 +49,17 @@ func _run() -> void:
 				ok = false
 				break
 	var zoro_frames: Dictionary = vis.load_walk_frames("zoro")
-	if zoro_frames.get("down", []).size() != 4:
-		push_error("zoro legacy 4-frame set changed")
-		ok = false
+	for dir in ["down", "up", "right", "left"]:
+		var zlist: Array = zoro_frames.get(dir, [])
+		if zlist.size() != 6:
+			push_error("zoro %s expected 6 frames, got %d" % [dir, zlist.size()])
+			ok = false
+			continue
+		for tex in zlist:
+			if tex == null or tex.get_width() != 64 or tex.get_height() != 64:
+				push_error("zoro %s frame expected 64x64" % dir)
+				ok = false
+				break
 
 	var fx = fx_scr.new()
 	if not fx.has_method("play_skill_fx") or not fx.has_method("hit_react"):

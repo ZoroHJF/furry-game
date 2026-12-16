@@ -14,6 +14,8 @@ const FX_DIR := "res://assets/fx/"
 const BUILDING_DIR := "res://assets/buildings/"
 const PROP_DIR := "res://assets/props/"
 const UI_DIR := "res://assets/ui/"
+## Dialogue faces: {id}-{expr}.png. 0 is the default face. Not the bust or walk sheet.
+const DIALOG_PORTRAIT_DIR := "res://assets/portraits/dialog/"
 
 const _WALK_DIRS := ["down", "up", "right", "left"]
 const _WALK_SUFFIXES := ["", "-1", "", "-3"]
@@ -92,6 +94,22 @@ static func walk_frame_paths(member_id: String) -> Dictionary:
 			frames.append("%s%s-%s%s.png" % [CHAR_DIR, prefix, dir, suf])
 		out[dir] = frames
 	return out
+
+
+static func dialog_portrait_file(actor_id: String, expr: int = 0) -> String:
+	## Existing file for this face, or "". Tries the asked number, then 0.
+	## Party bust fallback stays in the dialog box; this only looks in portraits/dialog.
+	if actor_id == "":
+		return ""
+	var n := expr if expr > 0 else 0
+	var exact := "%s%s-%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
+	if _exists(exact):
+		return exact
+	if n != 0:
+		var base := "%s%s-0.png" % [DIALOG_PORTRAIT_DIR, actor_id]
+		if _exists(base):
+			return base
+	return ""
 
 
 static func bust_path(member_id: String) -> String:

@@ -66,18 +66,24 @@ func _run() -> void:
 		push_error("facing change while standing should refresh the standing pose")
 		ok = false
 
-	## Legacy 112x112 sheets have 4 frames: rest falls back to 0, old foot offset.
+	## Zoro's 64x64 sheet stands on frame 0 in every direction. Same foot offset as ray.
 	var zoro_anim = walk_scr.new()
 	zoro_anim.bind(spr)
 	zoro_anim.load_member("zoro")
-	zoro_anim.set_facing("down")
-	zoro_anim.apply_idle()
-	if zoro_anim.rest_frame() != 0:
-		push_error("legacy sheet rest frame expected 0, got %d" % zoro_anim.rest_frame())
-		ok = false
-	if spr.texture == null or not spr.offset.is_equal_approx(Vector2(0, -48)):
-		push_error("legacy 112x112 offset changed, got %s" % str(spr.offset))
-		ok = false
+	var zoro_frames: Dictionary = zoro_anim.frames
+	for dir in ["down", "up", "right", "left"]:
+		zoro_anim.set_facing(dir)
+		zoro_anim.apply_idle()
+		if zoro_anim.rest_frame() != 0 or not zoro_anim.idle_active:
+			push_error("zoro rest frame %s -> %d, want 0" % [dir, zoro_anim.rest_frame()])
+			ok = false
+		var zlist: Array = zoro_frames[dir]
+		if spr.texture != zlist[0]:
+			push_error("zoro standing texture %s is not walk frame 0" % dir)
+			ok = false
+		if spr.texture == null or spr.texture.get_width() != 64 or not spr.offset.is_equal_approx(Vector2(0, -21)):
+			push_error("zoro standing offset expected (0,-21) on 64x64, got %s" % str(spr.offset))
+			ok = false
 
 	spr.free()
 	if ok:

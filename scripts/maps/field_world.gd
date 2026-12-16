@@ -8,7 +8,9 @@ const _Follower = preload("res://scripts/actors/follower.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const DayNight = preload("res://scripts/presentation/day_night.gd")
-const FOLLOW_GAP := 3
+## Cells between party members along the trail. Old ~3-tile sprites used 3.
+## 64×64 walk art is about 2 tiles tall, so 2 keeps a small gap without overlap.
+const FOLLOW_GAP := 2
 const FOLLOW_MAX := 16
 const TALL_GRASS_TAG := "高草"
 const ATMOSPHERE_REFRESH_SEC := 30.0
@@ -444,7 +446,7 @@ func _handle_talk(talk) -> void:
 			return
 		var text := str(talk.get("text", talk.get("line", "")))
 		if text != "":
-			Game.show_dialog(text)
+			Game.show_dialog(text, npc_id)
 		return
 	Game.show_dialog(str(talk))
 

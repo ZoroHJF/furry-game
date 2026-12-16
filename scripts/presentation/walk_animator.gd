@@ -10,9 +10,13 @@ const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 const IDLE_BOB_PX := 1.0
 const IDLE_BOB_SEC := 1.4
 
-## Neutral walk frame per direction: both feet planted, no obvious stride.
+## Neutral walk frame per character and direction: both feet planted, no obvious stride.
 ## Standing reuses walk art, so size and foot line match without extra assets.
-const REST_FRAME := {"down": 4, "up": 4, "right": 0, "left": 4}
+## Missing ids fall back to frame 0 (legacy 4-frame sheets).
+const REST_FRAME := {
+	"ray": {"down": 4, "up": 4, "right": 0, "left": 4},
+	"zoro": {"down": 0, "up": 0, "right": 0, "left": 0},
+}
 
 var sprite: Sprite2D
 var frames: Dictionary = {}
@@ -99,8 +103,9 @@ func current_frame(frame_sec: float) -> int:
 
 
 func rest_frame() -> int:
-	## Neutral frame for the current facing; legacy 4-frame sheets fall back to 0.
-	var idx: int = int(REST_FRAME.get(facing, 0))
+	## Neutral frame for this character's facing. Unknown ids and short sheets use 0.
+	var by_member: Dictionary = REST_FRAME.get(member_id, {})
+	var idx: int = int(by_member.get(facing, 0))
 	return idx if idx < frame_count() else 0
 
 

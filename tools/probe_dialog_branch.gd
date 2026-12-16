@@ -27,6 +27,9 @@ func _run() -> void:
 	if g.active_dialog_id != "dlg_demo_cat_01" or ch.size() != 2:
 		ok = false
 		lines.append("FAIL start choices")
+	if g.dialog_speaker != "demo_cat" or g.dialog_expr != 0:
+		ok = false
+		lines.append("FAIL speaker/expr got %s / %d" % [g.dialog_speaker, g.dialog_expr])
 
 	## Pick first branch → 02a
 	g.dialog_advance()

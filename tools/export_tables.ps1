@@ -124,6 +124,7 @@ $ZH = @{
   Mode = (Z 0x6A21,0x5F0F)
   TextKey = (Z 0x6587,0x672C,0x952E)
   Speaker = (Z 0x8BF4,0x8BDD,0x8005)
+  Expr = (Z 0x8868,0x60C5)
   NextNode = (Z 0x4E0B,0x4E00,0x8282,0x70B9)
   EndEvent = (Z 0x7ED3,0x675F,0x4E8B,0x4EF6)
   DialogId = ((Z 0x5BF9,0x8BDD) + 'id')
@@ -490,7 +491,8 @@ foreach ($row in $dlgData.rows) {
   $id = RGet $row 'id'; if ($id -eq '') { continue }
   $dialogs += ,@{
     id=$id; text_key=$(if ((RGet $row $ZH.TextKey) -ne '') { RGet $row $ZH.TextKey } else { $id })
-    speaker=(RGet $row $ZH.Speaker); next=(RGet $row $ZH.NextNode); end_event=(RGet $row $ZH.EndEvent)
+    speaker=(RGet $row $ZH.Speaker); expr=(To-Int (RGet $row $ZH.Expr) 0)
+    next=(RGet $row $ZH.NextNode); end_event=(RGet $row $ZH.EndEvent)
     note=(RGet $row $ZH.Note)
   }
 }
