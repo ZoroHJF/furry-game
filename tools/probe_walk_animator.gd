@@ -60,6 +60,18 @@ func _run() -> void:
 				push_error("zoro %s frame expected 64x64" % dir)
 				ok = false
 				break
+	var shadow_frames: Dictionary = vis.load_walk_frames("shadow")
+	for dir in ["down", "up", "right", "left"]:
+		var slist: Array = shadow_frames.get(dir, [])
+		if slist.size() != 6:
+			push_error("shadow %s expected 6 frames, got %d" % [dir, slist.size()])
+			ok = false
+			continue
+		for tex in slist:
+			if tex == null or tex.get_width() != 64 or tex.get_height() != 64:
+				push_error("shadow %s frame expected 64x64" % dir)
+				ok = false
+				break
 
 	var fx = fx_scr.new()
 	if not fx.has_method("play_skill_fx") or not fx.has_method("hit_react"):

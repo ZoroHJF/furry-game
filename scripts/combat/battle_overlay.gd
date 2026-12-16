@@ -1551,6 +1551,9 @@ func _close_battle() -> void:
 		visible = false
 		_root.visible = false
 	)
+	## Victory keeps the KOs. Drop the pre-battle snap so a later wipe cannot rewind them.
+	Game.battle_deploy_snap.clear()
+	Game.battle_leader_snap = ""
 	var field := get_tree().get_first_node_in_group("field_world")
 	_Save.write_auto(field)
 

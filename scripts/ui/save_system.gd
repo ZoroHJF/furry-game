@@ -99,14 +99,21 @@ static func faces(snap) -> PackedStringArray:
 	var deployed = snap.get("deployed", {})
 	if typeof(deployed) != TYPE_DICTIONARY:
 		return out
+	var order: Array = []
 	if bool(deployed.get("zoro", false)):
-		out.append("zoro")
+		order.append("zoro")
 	if bool(deployed.get("ray", false)):
-		out.append("ray")
+		order.append("ray")
 	if bool(deployed.get("shadow", false)):
-		out.append("shadow")
-	if out.size() > 4:
-		out.resize(4)
+		order.append("shadow")
+	var lead := str(snap.get("leader_id", ""))
+	if lead != "" and order.has(lead):
+		order.erase(lead)
+		order.push_front(lead)
+	if order.size() > 4:
+		order.resize(4)
+	for id in order:
+		out.append(str(id))
 	return out
 
 
@@ -150,6 +157,7 @@ static func capture(field) -> Dictionary:
 		"spd": zoro.get("spd", 12),
 		"party": Game.party.duplicate(true),
 		"deployed": Game.deployed.duplicate(true),
+		"leader_id": Game.leader_id,
 		"learned": Game.learned.duplicate(true),
 		"inventory": Game.inventory.duplicate(true),
 		"gear_bag": Game.gear_bag.duplicate(true),
@@ -206,6 +214,9 @@ static func apply_snap(snap: Dictionary) -> void:
 	if typeof(snap.get("deployed", null)) == TYPE_DICTIONARY:
 		Game.deployed = snap.deployed.duplicate(true)
 		Game.party_changed.emit()
+	Game.leader_id = str(snap.get("leader_id", ""))
+	if Game.leader_id != "" and not bool(Game.deployed.get(Game.leader_id, false)):
+		Game.leader_id = ""
 	if typeof(snap.get("learned", null)) == TYPE_DICTIONARY:
 		Game.learned = snap.learned.duplicate(true)
 	if typeof(snap.get("inventory", null)) == TYPE_DICTIONARY:

@@ -16,6 +16,7 @@ const IDLE_BOB_SEC := 1.4
 const REST_FRAME := {
 	"ray": {"down": 4, "up": 4, "right": 0, "left": 4},
 	"zoro": {"down": 0, "up": 0, "right": 0, "left": 0},
+	"shadow": {"down": 0, "up": 0, "right": 0, "left": 0},
 }
 
 var sprite: Sprite2D

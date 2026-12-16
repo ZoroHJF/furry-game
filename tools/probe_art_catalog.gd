@@ -29,7 +29,7 @@ func _run() -> void:
 		if gd.battle_art_path(id) != battle:
 			push_error("GameData.battle_art_path mismatch for %s" % id)
 			ok = false
-		var want_frames := 4 if id == "shadow" else 6
+		var want_frames := 6
 		var frames: Dictionary = vis.load_walk_frames(id)
 		for dir in ["down", "up", "left", "right"]:
 			var list: Array = frames.get(dir, [])

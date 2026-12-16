@@ -64,6 +64,7 @@ const _UI_FILES := {
 	"title-leaf2": "title-leaf2.png",
 	"title-leaf3": "title-leaf3.png",
 	"quest-book": "quest-book.png",
+	"leader-flag": "leader-flag.png",
 }
 
 

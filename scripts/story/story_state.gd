@@ -85,6 +85,7 @@ static func capture() -> Dictionary:
 ##   flag:id=N | flag:id (truthy if != 0)
 ##   quest:id=status | quest:id=none
 ##   has_item:id>=N | has_item:id
+##   leader:member_id  (effective captain, including the default first deployed)
 static func eval_condition(condition: String) -> bool:
 	var raw := condition.strip_edges()
 	if raw == "":
@@ -110,8 +111,14 @@ static func _eval_atom(atom: String) -> bool:
 		return _eval_quest(atom.substr(6))
 	if atom.begins_with("has_item:"):
 		return _eval_has_item(atom.substr(9))
+	if atom.begins_with("leader:"):
+		return _eval_leader(atom.substr(7))
 	push_warning("StoryState unknown condition atom: %s" % atom)
 	return false
+
+
+static func _eval_leader(body: String) -> bool:
+	return str(_game().effective_leader()) == body.strip_edges()
 
 
 static func _eval_flag(body: String) -> bool:

@@ -22,8 +22,9 @@ var pending_spawn: Vector2i = Vector2i(34, 44)
 var pending_facing: String = "down"
 var return_spot: Vector2i = Vector2i(34, 44)
 var dialog_open: bool = false
-## Who is talking, and which face number to use. speaker "party" = left side, first deployed member.
-## expr 0 (or empty in the sheet) is the default face. Numbers are not tied to a mood list in code.
+## Who is talking, and which face number to use. speaker "party" = left side, the party leader
+## (first of deployed_ids). expr 0 (or empty in the sheet) is the default face.
+## Numbers are not tied to a mood list in code.
 var dialog_speaker: String = ""
 var dialog_expr: int = 0
 var transitioning: bool = false
@@ -38,12 +39,16 @@ var minotaur_alive: bool = true ## Legacy save flag for east 50,59; prefer clear
 var cleared_fixed: Dictionary = {} ## "map:x,y" -> true
 var party: Dictionary = {}
 var deployed: Dictionary = {"zoro": true, "ray": false, "shadow": false}
+## Manual captain. Empty means "whoever is first among the deployed, in roster order".
+var leader_id: String = ""
 var learned: Dictionary = {}
 var inventory: Dictionary = {} # item_id -> count
 var gear_bag: Dictionary = {} # gear_id -> count
 var gear_sets: Dictionary = {} # member_id -> slot -> gear_id
 var battle_line: Array = [] # member ids frozen at battle start
 var battle_deploy_snap: Dictionary = {}
+## Captain at battle start. A wipe restores this; a survived KO does not.
+var battle_leader_snap: String = ""
 var battle_monster_id: String = "" ## First foe id (compat / quest hooks)
 var battle_enemies: Array = [] ## [{uid,id,name,hp,max_hp,slot, atk,def,...}]
 var battle_fixed_map: String = ""
@@ -109,6 +114,7 @@ func _reset_party() -> void:
 		"shadow": _pack_member(_GameData.shadow()),
 	}
 	deployed = {"zoro": true, "ray": false, "shadow": false}
+	leader_id = ""
 	learned = {"zoro": [], "ray": [], "shadow": []}
 	var start_learn: Dictionary = _GameData.starting_learned()
 	for oid in start_learn.keys():
@@ -364,11 +370,50 @@ func deployed_count() -> int:
 
 
 func deployed_ids() -> Array:
+	## Roster order, with the effective leader moved to the front.
+	## Map lead, followers, party dialog face, and the field HUD all read this.
 	var out: Array = []
 	for id in roster_ids():
 		if bool(deployed.get(id, false)):
 			out.append(id)
+	var lead := effective_leader()
+	if lead != "" and out.has(lead):
+		out.erase(lead)
+		out.push_front(lead)
 	return out
+
+
+func effective_leader() -> String:
+	## Manual pick when that person is still deployed and alive.
+	## Otherwise the first deployed living member in roster-card order.
+	if leader_id != "" and bool(deployed.get(leader_id, false)) and is_alive(leader_id):
+		return leader_id
+	for id in roster_ids():
+		var who := str(id)
+		if bool(deployed.get(who, false)) and is_alive(who):
+			return who
+	return ""
+
+
+func set_leader(id: String) -> Dictionary:
+	## Party menu "设为队长". popup=true only when the deploy cap blocks it.
+	if not is_alive(id):
+		return {"ok": false, "msg": "角色已死亡。", "popup": false}
+	if bool(deployed.get(id, false)):
+		leader_id = id
+		party_changed.emit()
+		return {"ok": true, "msg": "已设为队长。", "popup": false}
+	if deployed_count() >= _GameData.party_limit():
+		return {"ok": false, "msg": "出战队员已达上限。", "popup": true}
+	deployed[id] = true
+	leader_id = id
+	party_changed.emit()
+	return {"ok": true, "msg": "已设为队长，并出战。", "popup": false}
+
+
+func _clear_leader_if(id: String) -> void:
+	if leader_id == id:
+		leader_id = ""
 
 
 func is_alive(id: String) -> bool:
@@ -383,6 +428,7 @@ func toggle_deploy(id: String) -> String:
 		if deployed_count() <= 1:
 			return "至少要有一名伙伴出战。"
 		deployed[id] = false
+		_clear_leader_if(id)
 		party_changed.emit()
 		return ""
 	if deployed_count() >= _GameData.party_limit():
@@ -636,6 +682,7 @@ func use_consumable(item_id: String, target_id: String) -> Dictionary:
 		pool.hp = 0
 		party[target_id] = pool
 		deployed[target_id] = false
+		_clear_leader_if(target_id)
 		if deployed_count() <= 0:
 			for id in roster_ids():
 				if is_alive(id):
@@ -899,6 +946,7 @@ func start_battle(wild: bool = false, monster_id: String = "", fixed_cell: Vecto
 		battle_fixed_map = ""
 		battle_fixed_cell = Vector2i(-1, -1)
 	battle_deploy_snap = deployed.duplicate(true)
+	battle_leader_snap = leader_id
 	var _BattleStatus = load("res://scripts/combat/battle_status.gd")
 	_BattleStatus.clear_all()
 	_build_battle_enemies(wild, monster_id)
@@ -1054,7 +1102,7 @@ func end_battle() -> void:
 	in_battle = false
 	battle_line.clear()
 	battle_enemies.clear()
-	battle_deploy_snap.clear()
+	## Keep the deploy/leader snaps. Victory discards them; a wipe restores them.
 	var _BattleStatus = load("res://scripts/combat/battle_status.gd")
 	_BattleStatus.clear_all()
 	battle_ended.emit()
@@ -1117,14 +1165,19 @@ func battle_living_ids() -> Array:
 
 func mark_battle_ko(id: String) -> void:
 	## Drop a fallen member from the field deploy list; keep them in battle_line for art.
+	## A fallen captain loses the manual pick. A full wipe restores it with the snap.
 	if bool(deployed.get(id, false)):
 		deployed[id] = false
+		_clear_leader_if(id)
 		party_changed.emit()
 
 
 func revive_at_town_gate() -> void:
-	## Full party vitals; restore the deploy list from the fight that was lost.
+	## Full party vitals; restore the deploy list and captain from the fight that was lost.
 	var snap: Dictionary = battle_deploy_snap.duplicate(true)
+	var lead := battle_leader_snap
+	battle_deploy_snap.clear()
+	battle_leader_snap = ""
 	in_battle = false
 	for id in roster_ids():
 		_fill_vitals(id)
@@ -1132,9 +1185,12 @@ func revive_at_town_gate() -> void:
 		deployed = snap
 	else:
 		deployed = {"zoro": true, "ray": false, "shadow": false}
+	leader_id = lead
 	for id in roster_ids():
 		if not is_alive(id):
 			deployed[id] = false
+	if leader_id != "" and not (bool(deployed.get(leader_id, false)) and is_alive(leader_id)):
+		leader_id = ""
 	party_changed.emit()
 	goto_map("town", Vector2i(34, 44), "down")
 

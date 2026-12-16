@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Field sub-screens: bag / party / gear / skills / shop. Direction keys + Z globally.
 
 const _Ui = preload("res://scripts/ui/ui_style.gd")
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
 const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
@@ -27,6 +28,7 @@ var _party_member: int = 0
 var _party_cursor: int = 0
 var _party_page: String = "main"
 var _party_note: String = ""
+var _party_notice: Control
 
 # Gear
 var _gear_who: String = "zoro"
@@ -176,6 +178,11 @@ func _from_field_shop() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if _party_notice != null and is_instance_valid(_party_notice):
+		if _Nav.pressed_accept(event) or _Nav.pressed_back(event):
+			_close_party_notice()
+			get_viewport().set_input_as_handled()
 		return
 	if _Nav.pressed_back(event):
 		_on_back()
@@ -584,6 +591,8 @@ func _draw_party_main(bg: Panel) -> void:
 			_refresh_party()
 		pick.pressed.connect(act)
 		card.add_child(pick)
+		if id == Game.effective_leader():
+			_add_leader_flag(card)
 		_nav.add(card, act, {"member": idx})
 
 	var fig := Panel.new()
@@ -608,6 +617,18 @@ func _draw_party_main(bg: Panel) -> void:
 		_party_note = Game.toggle_deploy(selected_id)
 		_party_cursor = deploy_idx
 		_refresh_party()
+	)
+	var leader_idx := _nav.size()
+	_btn(bg, "设为队长", 444, 564, 180, 52, func():
+		var result: Dictionary = Game.set_leader(selected_id)
+		_party_cursor = leader_idx
+		if bool(result.get("popup", false)):
+			_party_note = ""
+			_refresh_party()
+			_show_party_notice(str(result.get("msg", "")))
+		else:
+			_party_note = str(result.get("msg", ""))
+			_refresh_party()
 	)
 
 	var rx := 692.0
@@ -660,6 +681,56 @@ func _draw_party_main(bg: Panel) -> void:
 		_party_cursor = 0
 		_refresh_party()
 	)
+
+
+func _add_leader_flag(card: Control) -> void:
+	## File is 84×64. Ignore that minimum size, or Godot keeps the full picture.
+	var mark := TextureRect.new()
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	mark.custom_minimum_size = Vector2.ZERO
+	mark.texture = _Art.ui_texture("leader-flag")
+	## 10px inside the card border. The PNG has empty margin, so this is the visible flag.
+	mark.position = Vector2(314, 8)
+	mark.size = Vector2(42, 32)
+	mark.z_index = 2
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(mark)
+	mark.size = Vector2(42, 32)
+
+
+func _show_party_notice(text: String) -> void:
+	_close_party_notice()
+	var overlay := Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(overlay)
+	_party_notice = overlay
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.62)
+	overlay.add_child(dim)
+	var panel := Panel.new()
+	panel.position = Vector2(340, 250)
+	panel.size = Vector2(600, 220)
+	panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.96), Color("e6c36a")))
+	overlay.add_child(panel)
+	var body := _label(panel, text, 40, 48, 520, 80, 26)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ok := Button.new()
+	ok.text = "确定"
+	ok.position = Vector2(210, 140)
+	ok.size = Vector2(180, 52)
+	_Ui.apply_button(ok)
+	ok.pressed.connect(_close_party_notice)
+	panel.add_child(ok)
+
+
+func _close_party_notice() -> void:
+	if _party_notice != null and is_instance_valid(_party_notice):
+		_party_notice.queue_free()
+	_party_notice = null
 
 
 func _draw_party_skills(bg: Panel) -> void:
