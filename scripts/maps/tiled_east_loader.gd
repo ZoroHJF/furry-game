@@ -163,7 +163,7 @@ static func _parse(xml: String) -> Dictionary:
 			var npc := {
 				"x": cell2.x,
 				"y": cell2.y,
-				"visual": str(obj2.get("visual", "villager-cat")),
+				"visual": str(obj2.get("visual", "demo_cat")),
 				"line": str(obj2.get("line", "")),
 			}
 			var npc_id := str(obj2.get("npc_id", ""))

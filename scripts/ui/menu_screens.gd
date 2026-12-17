@@ -52,6 +52,7 @@ var _shop_detail_title: Label
 var _shop_detail_body: Label
 var _shop_pop: Control
 var _shop_pop_mode: String = "" # qty | confirm
+var _shop_dialog: bool = false
 var _buy_id: String = ""
 var _buy_qty: int = 1
 var _buy_max: int = 1
@@ -65,6 +66,7 @@ func _ready() -> void:
 	visible = false
 	_root.visible = false
 	Game.menu_screen_open.connect(_on_open)
+	Game.dialog_closed.connect(_on_shop_dialog_closed)
 
 
 func _build() -> void:
@@ -108,21 +110,21 @@ func _on_open(kind: String) -> void:
 			_kind = Kind.SHOP
 			_shop_kind = "shop"
 			_shop_page = "root"
-			_shop_note = "欢迎光临。买药和技能书找我。"
+			_shop_note = Game.shop_line if Game.shop_line != "" else "欢迎光临。买药和技能书找我。"
 			_shop_cursor = 0
 			_refresh_shop()
 		"equip_shop":
 			_kind = Kind.SHOP
 			_shop_kind = "equip"
 			_shop_page = "root"
-			_shop_note = "要看兵器就跟我说。"
+			_shop_note = Game.shop_line if Game.shop_line != "" else "要看兵器就跟我说。"
 			_shop_cursor = 0
 			_refresh_shop()
 		"church":
 			_kind = Kind.SHOP
 			_shop_kind = "church"
 			_shop_page = "root"
-			_shop_note = "需要休息或复活同伴的时候来找我。"
+			_shop_note = Game.shop_line if Game.shop_line != "" else "需要休息或复活同伴的时候来找我。"
 			_shop_cursor = 0
 			_refresh_shop()
 		_:
@@ -163,6 +165,7 @@ func _close_to_menu() -> void:
 
 func _close_field() -> void:
 	## Shop/church opened from map: close fully back to field.
+	_shop_dialog = false
 	_kind = Kind.NONE
 	_clear_host()
 	visible = false
@@ -178,6 +181,11 @@ func _from_field_shop() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	if Game.dialog_open:
+		if _Nav.pressed_accept(event):
+			Game.dialog_advance()
+			get_viewport().set_input_as_handled()
 		return
 	if _party_notice != null and is_instance_valid(_party_notice):
 		if _Nav.pressed_accept(event) or _Nav.pressed_back(event):
@@ -1610,9 +1618,7 @@ func _church_entries() -> Array:
 		out.append({
 			"label": "对话",
 			"preview": {"kind": "action", "title": "对话", "body": str(_GameData.pastor().talk)},
-			"act": func():
-				_shop_note = str(_GameData.pastor().talk)
-				_refresh_shop()
+			"act": func(): _shop_talk()
 		})
 		return out
 	var any := false
@@ -1643,11 +1649,33 @@ func _church_entries() -> Array:
 
 
 func _shop_talk() -> void:
-	if _shop_kind == "equip":
-		_shop_note = "装备先放背包。到装备界面才能装上。"
-	else:
-		_shop_note = "药水都是新鲜的，出门前带一瓶稳当。"
-	_refresh_shop()
+	var line := Game.shop_line
+	var face := Game.shop_face
+	if line == "":
+		if _shop_kind == "equip":
+			line = "要看兵器就跟我说。"
+		elif _shop_kind == "church":
+			line = str(_GameData.pastor().talk)
+		else:
+			line = "药水都是新鲜的，出门前带一瓶稳当。"
+	if face == "":
+		if _shop_kind == "equip":
+			face = "town_bull"
+		elif _shop_kind == "church":
+			face = "town_baicai"
+		else:
+			face = "town_tiger"
+	_shop_dialog = true
+	_root.visible = false
+	Game.show_dialog(line, face)
+
+
+func _on_shop_dialog_closed() -> void:
+	if not _shop_dialog:
+		return
+	_shop_dialog = false
+	if _kind == Kind.SHOP:
+		_root.visible = true
 
 
 func _begin_church_rest() -> void:

@@ -61,17 +61,13 @@ assets/
   ui/
 
   characters/
-    heroes/                # Furry 英雄 walk（64×64 规范）
-    npc/
-      custom/              # 自研 Furry NPC（同 64×64）
-      royal_keep/          # 包内人形镇民等
-    monsters/
-      custom/
-      royal_keep/          # 如 goblin、skeleton
+    heroes/                # 佐罗、磊、影子：行走帧、bust、battle
+    npc/                   # 站立 NPC（村民、店员等）
+    monsters/              # 怪物立绘（minotaur 等）
 
   portraits/
     avatar/                # 高清头像
-    dialog/                # 对话表情：{id}-{表情号}.png，0 为默认脸
+    dialog/                # 对话表情：276×276。{id}.png 或 {id}-{表情号}.png，0 为默认脸
     bust/                  # 高清立绘
   battle/
     party/                 # 高清侧后方
@@ -99,7 +95,7 @@ assets/
 - **禁止逐帧重组**：不要对每一帧单独按包围盒缩放、单独重新对脚或单独裁切重排。侧向尾巴摆动会改变包围盒宽度，逐帧缩放会造成帧间大小和位置跳动。
 - 900×1200 与 64×64 同为 3:4，整图等比缩放不会裁掉内容；裁切只可能来自“脚点居中”这一锚点变化，需按 64 宽确认轮廓左右余量。
 - 示例（磊）：四向联合轮廓 800×1019，统一比例约 0.0569，成品角色高约 58px；右向尾巴距左边缘约 1px。
-- 命名 `{id}-{dir}-00..05.png`（两位数补零），避免与旧 4 帧 `{id}-{dir}-1/-3.png` 冲突；导入后跑 `probe_walk_animator` 等探针。
+- 命名 `{id}-{dir}-00..05.png`（两位数补零），避免与旧 4 帧 `{id}-{dir}-1/-3.png` 冲突；成品放 `assets/characters/heroes/`。站立 NPC 放 `assets/characters/npc/`，怪物立绘放 `assets/characters/monsters/`。导入后跑 `probe_walk_animator` 等探针。
 - **待机姿势**：复用本方向行走帧里的**中立帧**，不单独出待机图，尺寸与脚线因此天然一致。中立帧标准是双脚都着地、没有明显的前后步幅。表在 `WalkAnimator.REST_FRAME`，按角色分开：磊 down=04 / up=04 / right=00 / left=04；佐罗和影子四向都是 00。新角色按这四条重挑并更新该表。
 - 上下浮动由 `WalkAnimator` 运行时完成（1px、约 1.4s 一个来回），不要烘焙进帧图。
 - 若将来单独出待机图：`{id}-{dir}-idle.png`、**64×64**、脚点 x=32、脚线 y=59，画中性站姿；源图可用正方形高清图，统一等比缩放并按行走帧身高匹配，**禁止非等比拉伸**。当前代码只读行走帧，接入前需改 `WalkAnimator` 的取图。

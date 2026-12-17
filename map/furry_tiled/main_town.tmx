@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="70" height="50" tilewidth="32" tileheight="32" infinite="0" nextlayerid="16" nextobjectid="513">
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="70" height="50" tilewidth="32" tileheight="32" infinite="0" nextlayerid="16" nextobjectid="516">
  <tileset firstgid="1" source="../royal_keep/royal_keep_tileset_v1.1/tiled/royal_keep_props.tsx"/>
  <tileset firstgid="348" source="../royal_keep/royal_keep_tileset_v1.1/tiled/royal_keep_tiles.tsx"/>
  <tileset firstgid="1196" source="../royal_keep/royal_keep_tileset_v1.1/tiled/royal_keep_characters.tsx"/>
@@ -767,7 +767,7 @@
   <object id="83" gid="152" x="1792" y="416" width="39" height="23"/>
   <object id="84" gid="142" x="1776" y="370" width="60" height="50"/>
   <object id="85" gid="141" x="1824" y="425" width="60" height="43"/>
-  <object id="86" gid="143" x="1023.5" y="1055.5" width="30" height="35"/>
+  <object id="86" gid="143" x="1024" y="1056" width="30" height="35"/>
   <object id="88" gid="148" x="1760" y="608" width="38" height="38"/>
   <object id="89" gid="137" x="1607.5" y="574.5" width="34" height="18"/>
   <object id="90" gid="146" x="1440" y="1184" width="26" height="42"/>
@@ -1078,7 +1078,7 @@
    <properties>
     <property name="npc_id" value="demo_cat"/>
     <property name="type" value="npc"/>
-    <property name="visual" value="villager-cat"/>
+    <property name="visual" value="demo_cat"/>
    </properties>
   </object>
   <object id="493" gid="113" x="1054.25" y="260.083" width="186" height="220"/>
@@ -1156,6 +1156,20 @@
     <property name="type" value="light"/>
    </properties>
    <point/>
+  </object>
+  <object id="513" x="448" y="896" width="32" height="32">
+   <properties>
+    <property name="npc_id" value="town_shark"/>
+    <property name="type" value="npc"/>
+    <property name="visual" value="town_shark"/>
+   </properties>
+  </object>
+  <object id="514" x="1504" y="960" width="32" height="32">
+   <properties>
+    <property name="npc_id" value="town_dog"/>
+    <property name="type" value="npc"/>
+    <property name="visual" value="town_dog"/>
+   </properties>
   </object>
  </objectgroup>
  <objectgroup id="15" name="doors">

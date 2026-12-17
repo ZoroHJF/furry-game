@@ -36,7 +36,8 @@
 
 ## 任务 / 事件 / 对话（骨架）
 
-- 数值表 sheet：`剧情标记`、`任务`、`任务目标`、`对话`、`对话选项`、`事件`（均需「接入=已接入」才导出）。
+- 数值表 sheet：`NPC`、`剧情标记`、`任务`、`任务目标`、`对话`、`对话选项`、`事件`（均需「接入=已接入」才导出）。
+- `NPC` 表一个人一行：`id`、`名字`。`id` 与地图形象、对话说话者相同（猫村民是 `demo_cat`）。站位仍在 Tiled，不写进这张表。导出为 `npcs.json`，对话框用 `GameData.npc_name`。
 - 文档表 sheet：`任务文案`、`对话文案` → `texts.json` 的 `quests` / `story_dialogs`。
 - 任务类型：`main` / `side` / `errand`；目标类型首批：`talk` / `goto` / `kill` / `collect` / `flag`。
 - 任务奖励列（数值表「任务」）：`奖励金币` / `奖励经验` / `奖励道具`（格式 `potion:1;qiaokeli:2`）→ `reward_gold` / `reward_exp` / `reward_items`；完成任务时发放。
@@ -45,7 +46,7 @@
 - 示范：`q_demo_welcome`（对话猫村民 + 持有 ≥4 瓶药水）。
 - 查询：`GameData.quest_by_id` / `objectives_of_quest` / `dialog_by_id` / `choices_of_dialog` / `events_for_trigger` / `story_flag_def` / `quest_text` / `story_dialog_text`。
 - 数值表「对话」列「表情」→ `dialogs.json` 的 `expr`（整数）。空或 `0` 是默认脸。编号含义不写进代码，由表自己定。例子：`1` 开心、`2` 悲伤、`3` 愤怒、`4` 疑惑。说话者填 `party` 时对话框走左侧，头像用出战名单第一人。
-- 对话头像文件：`assets/portraits/dialog/{id}-{expr}.png`。没有该号时用 `{id}-0.png`。队员再没有图时，暂时用现有半身头像。NPC 没有图就只留空框。
+- 对话头像文件：`assets/portraits/dialog/{id}-{expr}.png`，画布 **276×276**。没有该号时用 `{id}-0.png`，再没有时用 `{id}.png`。队员和 NPC 同一套文件名。队员再没有图时，暂时用现有半身头像。NPC 再没有聊天图时，用地图立绘 `assets/characters/npc/{id}.png`。框的摆法见 `docs/STYLE_GUIDE.md`。
 
 ## 商店
 

@@ -22,6 +22,7 @@ var _guide: Panel
 var _guide_label: Label
 var _offer_layer: Control
 var _offer_body: Label
+var _offer_nav := _Nav.new()
 
 
 func _ready() -> void:
@@ -59,6 +60,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _Nav.pressed_back(event):
 		Game.cancel_quest_offer()
+		get_viewport().set_input_as_handled()
+		return
+	if _Nav.pressed_left(event):
+		_offer_nav.set_cursor(_offer_nav.cursor - 1)
+		get_viewport().set_input_as_handled()
+		return
+	if _Nav.pressed_right(event):
+		_offer_nav.set_cursor(_offer_nav.cursor + 1)
+		get_viewport().set_input_as_handled()
+		return
+	if _Nav.pressed_accept(event):
+		_offer_nav.activate()
 		get_viewport().set_input_as_handled()
 
 
@@ -169,10 +182,16 @@ func _build_offer() -> void:
 	yes.pressed.connect(func(): Game.confirm_quest_offer())
 	box.add_child(yes)
 
+	_offer_nav.wrap = true
+	_offer_nav.add(no, func(): Game.cancel_quest_offer())
+	_offer_nav.add(yes, func(): Game.confirm_quest_offer())
+
 
 func _on_offer_requested(_quest_id: String, quest_name: String) -> void:
 	_offer_body.text = "是否接取任务【%s】" % quest_name
 	_offer_layer.visible = true
+	## Cursor starts on 确认接取. Left / right moves between the two buttons.
+	_offer_nav.set_cursor(1)
 	## Force HUD visible while confirm is up.
 	visible = true
 	_root.visible = true

@@ -28,7 +28,7 @@
 | 类别 | 文件 / 说明 |
 |------|-------------|
 | 可完全不动 | `combat_logic.gd`、`game.gd` 数值/存档 API、`story/*`、`data/export/*`、地图 solid/doors/talks |
-| 只换资源 | `assets/characters/{zoro,ray,shadow}-*.png`、`*-bust.png`、`*-battle.png`（同名） |
+| 只换资源 | `assets/characters/heroes/{zoro,ray,shadow}-*.png`、`*-bust.png`、`*-battle.png`（同名） |
 | Presentation 可能要调 | `art_catalog.gd`（若改名）、`actor_visual.gd`（脚点 `get_height()*0.5+8`、bust 顶中裁 `0.78`）、各 UI `TEXTURE_FILTER_NEAREST`（手绘宜改线性） |
 | Gameplay 是否被迫改 | **否**（同名 + 仍为四向离散帧时）。碰撞/交互不读 Sprite 尺寸 |
 
@@ -53,7 +53,7 @@
 | 类别 | 说明 |
 |------|------|
 | 可不动 | `CombatLogic`、怪物数值 JSON、遇怪掷骰、`cleared_fixed` |
-| 只换资源 | `assets/characters/{monster_id}.png|jpg…`（Catalog 按 id 探测） |
+| 只换资源 | `assets/characters/monsters/{monster_id}.png|jpg…`（Catalog 按 id 探测） |
 | Presentation | 战场缩放 `min(1, 250/height)`；字段 NPC `scale_h`（东图固定怪写死 96） |
 | Gameplay 旁路 | `east_data.gd` 在 **build 地图时** 调用 `GameData.monster_art_path` 写入 npc.`tex` — 地图几何脚本依赖美术路径解析 |
 

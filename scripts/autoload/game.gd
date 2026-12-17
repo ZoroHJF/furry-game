@@ -33,6 +33,7 @@ var menu_open: bool = false
 var title_open: bool = true
 var quest_ui_open: bool = false ## Full quest screen; blocks field like menu_open.
 var quest_offer_open: bool = false ## Accept-confirm popup; blocks field input.
+var block_interact_hold: bool = false ## Confirm used this Z. Ignore it until the key is released.
 var pending_quest_offer_id: String = ""
 var pending_quest_offer_dialog: String = ""
 var minotaur_alive: bool = true ## Legacy save flag for east 50,59; prefer cleared_fixed.
@@ -60,6 +61,11 @@ var quest_log: Dictionary = {} ## quest_id -> {status, objs}
 var tracked_quests: Array = [] ## up to 2 active quest ids for guide bar
 var active_dialog_id: String = "" ## Story dialog node id while open; plain chats leave empty.
 var dialog_choice_cursor: int = 0 ## Index into visible story choices.
+## Choice nodes show the line first. Z sets this, then the options appear.
+var dialog_choices_shown: bool = false
+## Set when a counter NPC opens the shop. 对话 uses these, then the counter returns.
+var shop_face: String = ""
+var shop_line: String = ""
 var suppress_story_triggers: bool = false ## True while applying a save snap.
 var story_event_depth: int = 0
 
@@ -174,6 +180,11 @@ func world_to_cell(pos: Vector2) -> Vector2i:
 	return Vector2i(floori(pos.x / TILE), floori(pos.y / TILE))
 
 
+func block_interact_until_release() -> void:
+	## The press that confirms or cancels the offer must not also talk to an NPC.
+	block_interact_hold = true
+
+
 func input_blocked() -> bool:
 	return (
 		dialog_open
@@ -271,6 +282,7 @@ func offer_quest(quest_id: String, followup_dialog: String = "") -> void:
 func confirm_quest_offer() -> void:
 	if not quest_offer_open:
 		return
+	block_interact_until_release()
 	var qid := pending_quest_offer_id
 	var dlg := pending_quest_offer_dialog
 	_clear_quest_offer_state()
@@ -283,6 +295,7 @@ func confirm_quest_offer() -> void:
 func cancel_quest_offer() -> void:
 	if not quest_offer_open:
 		return
+	block_interact_until_release()
 	_clear_quest_offer_state()
 
 
@@ -814,7 +827,9 @@ func church_rest() -> String:
 	return "出战伙伴已恢复体力与魔力。"
 
 
-func open_menu_screen(kind: String) -> void:
+func open_menu_screen(kind: String, extra: Dictionary = {}) -> void:
+	shop_face = str(extra.get("visual", ""))
+	shop_line = str(extra.get("line", extra.get("text", "")))
 	menu_open = true
 	menu_screen_open.emit(kind)
 
@@ -865,6 +880,7 @@ func show_dialog(text: String, speaker: String = "") -> void:
 	active_dialog_id = ""
 	dialog_speaker = speaker
 	dialog_expr = 0
+	dialog_choices_shown = false
 	dialog_open = true
 	dialog_requested.emit(text)
 	dialog_choices_changed.emit([])
@@ -882,6 +898,10 @@ func dialog_advance() -> void:
 		close_dialog()
 		return
 	var choices: Array = _dialog_script().visible_choices()
+	if not choices.is_empty() and not dialog_choices_shown:
+		dialog_choices_shown = true
+		dialog_choices_changed.emit(choices)
+		return
 	if not choices.is_empty():
 		_dialog_script().select_choice(dialog_choice_cursor)
 		return
@@ -903,6 +923,7 @@ func close_dialog() -> void:
 	active_dialog_id = ""
 	dialog_speaker = ""
 	dialog_expr = 0
+	dialog_choices_shown = false
 	dialog_choices_changed.emit([])
 	dialog_closed.emit()
 	if ended_id != "":

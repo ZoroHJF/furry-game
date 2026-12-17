@@ -102,6 +102,8 @@ $ZH = @{
   SheetRace = (Z 0x79CD,0x65CF)
   SheetRaceItem = (Z 0x79CD,0x65CF,0x9053,0x5177)
   SheetStoryFlag = (Z 0x526F,0x60C5,0x6807,0x8BB0)
+  SheetNpc = 'NPC'
+  NpcName = (Z 0x540D,0x5B57)
   SheetDialog = (Z 0x5BF9,0x8BDD)
   SheetDialogChoice = (Z 0x5BF9,0x8BDD,0x9009,0x9879)
   SheetEvent = (Z 0x4E8B,0x4EF6)
@@ -482,6 +484,16 @@ foreach ($row in $objData.rows) {
   }
 }
 Write-JsonFile (Join-Path $OutDir 'quest_objectives.json') @{ objectives = $questObjectives }
+
+# npcs: id + 名字. Placement stays on the map.
+$npcData = Read-SheetRows (Sheet $ZH.SheetNpc) @('id')
+$npcs = @()
+foreach ($row in $npcData.rows) {
+  if (-not (Is-Connected $row)) { continue }
+  $id = RGet $row 'id'; if ($id -eq '') { continue }
+  $npcs += ,@{ id=$id; name=(RGet $row $ZH.NpcName) }
+}
+Write-JsonFile (Join-Path $OutDir 'npcs.json') @{ npcs = $npcs }
 
 # dialogs
 $dlgData = Read-SheetRows (Sheet $ZH.SheetDialog) @('id')

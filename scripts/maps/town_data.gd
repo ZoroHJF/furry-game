@@ -131,7 +131,7 @@ static func _build_legacy() -> Dictionary:
 
 	## Demo quest NPC: interact → event table (offer / turn-in). No dialog_id fallback
 	## so completed/abandoned idle chat uses the plain line below.
-	_add_npc(npcs, solid, talks, 27, 18, "villager-cat", "今天城里挺安静，井边的水也清。", "demo_cat", "")
+	_add_npc(npcs, solid, talks, 27, 18, "demo_cat", "今天城里挺安静，井边的水也清。", "demo_cat", "")
 	_add_npc(npcs, solid, talks, 40, 18, "villager-rabbit", "花园的篱笆刚修过，别踩进去。")
 	_add_npc(npcs, solid, talks, 20, 31, "villager-wolf", "南门外面有牛头人，带上药水再出去。")
 

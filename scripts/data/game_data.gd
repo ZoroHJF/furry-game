@@ -32,6 +32,7 @@ static var _quest_objectives: Array = []
 static var _dialogs: Dictionary = {} # id -> dict
 static var _dialog_choices: Array = []
 static var _events: Array = []
+static var _npcs: Dictionary = {} # id -> {id, name}
 
 
 static func _ensure() -> void:
@@ -96,6 +97,10 @@ static func _ensure() -> void:
 			_dialogs[str(row.get("id", ""))] = row
 	_dialog_choices = _load_json_dict("dialog_choices.json").get("choices", [])
 	_events = _load_json_dict("events.json").get("events", [])
+	_npcs.clear()
+	for row in _load_json_dict("npcs.json").get("npcs", []):
+		if typeof(row) == TYPE_DICTIONARY:
+			_npcs[str(row.get("id", ""))] = row
 	_apply_text_overrides()
 
 
@@ -174,6 +179,18 @@ static func ray() -> Dictionary:
 
 static func shadow() -> Dictionary:
 	return character_by_id("shadow")
+
+
+static func npc_by_id(id: String) -> Dictionary:
+	_ensure()
+	var row: Dictionary = _npcs.get(id, {})
+	if row.is_empty():
+		return {}
+	return row.duplicate(true)
+
+
+static func npc_name(id: String) -> String:
+	return str(npc_by_id(id).get("name", ""))
 
 
 static func character_by_id(id: String) -> Dictionary:

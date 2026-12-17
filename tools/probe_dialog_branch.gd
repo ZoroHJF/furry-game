@@ -31,7 +31,11 @@ func _run() -> void:
 		ok = false
 		lines.append("FAIL speaker/expr got %s / %d" % [g.dialog_speaker, g.dialog_expr])
 
-	## Pick first branch → 02a
+	## First Z only reveals the choices. Second Z picks the highlighted one.
+	g.dialog_advance()
+	if g.active_dialog_id != "dlg_demo_cat_01" or not g.dialog_choices_shown:
+		ok = false
+		lines.append("FAIL choices should appear before the jump")
 	g.dialog_advance()
 	lines.append("after choice0 id=%s" % g.active_dialog_id)
 	if g.active_dialog_id != "dlg_demo_cat_02a":
@@ -69,6 +73,7 @@ func _run() -> void:
 	## Second branch path.
 	g.reset_new_game()
 	g.begin_story_dialog("dlg_demo_cat_01")
+	g.dialog_advance()
 	g.dialog_choice_cursor = 1
 	g.dialog_advance()
 	if g.active_dialog_id != "dlg_demo_cat_02b":
@@ -86,21 +91,25 @@ func _run() -> void:
 		ok = false
 		lines.append("FAIL choice filter baseline")
 
-	## Town cat talk dict has npc_id + dialog_id.
+	## Live Tiled town: cat is found by npc_id. dialog_id stays empty so a
+	## finished quest falls back to the idle line. The intro starts from the event table.
 	var town: Dictionary = _Town.build()
-	var talk = town.talks.get(Vector2i(27, 18), null)
+	var talk = _talk_for(town, "demo_cat")
 	lines.append("town cat talk=%s" % str(talk))
 	if typeof(talk) != TYPE_DICTIONARY:
 		ok = false
 		lines.append("FAIL cat talk dict")
-	elif str(talk.get("npc_id", "")) != "demo_cat" or str(talk.get("dialog_id", "")) != "dlg_demo_cat_01":
+	elif str(talk.get("npc_id", "")) != "demo_cat" or str(talk.get("dialog_id", "")) != "":
 		ok = false
 		lines.append("FAIL cat hook ids")
+	elif str(talk.get("line", "")) == "":
+		ok = false
+		lines.append("FAIL cat idle line")
 
-	## Interact path: offer quest + open dialog.
+	## Interact opens the intro. The quest stays unaccepted until the player confirms.
 	g.reset_new_game()
 	g.notify_interact("demo_cat")
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+	if _Quest.quest_status("q_demo_welcome") == _Quest.STATUS_ACTIVE:
 		ok = false
 		lines.append("FAIL interact quest")
 	if g.active_dialog_id != "dlg_demo_cat_01":
@@ -113,3 +122,12 @@ func _run() -> void:
 	for line in lines:
 		print(line)
 	quit(0 if ok else 1)
+
+
+func _talk_for(town: Dictionary, npc_id: String):
+	var talks: Dictionary = town.get("talks", {})
+	for cell in talks:
+		var talk = talks[cell]
+		if typeof(talk) == TYPE_DICTIONARY and str(talk.get("npc_id", "")) == npc_id:
+			return talk
+	return null

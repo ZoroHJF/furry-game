@@ -153,8 +153,8 @@ Warm, bright, fairy-tale mood. Reference: Stardew Valley, Dragon Quest.】
 
 | 用途 | 佐罗 | 磊 | 影子 |
 | --- | --- | --- | --- |
-| 半身 | `assets/characters/zoro-bust.png` | `assets/characters/ray-bust.png` | `assets/characters/shadow-bust.png`（157×280） |
-| 战斗 | `assets/characters/zoro-battle.png`（176×460） | `assets/characters/ray-battle.png`（190×460） | `assets/characters/shadow-battle.png`（214×460） |
+| 半身 | `assets/characters/heroes/zoro-bust.png` | `assets/characters/heroes/ray-bust.png` | `assets/characters/heroes/shadow-bust.png`（157×280） |
+| 战斗 | `assets/characters/heroes/zoro-battle.png`（176×460） | `assets/characters/heroes/ray-battle.png`（190×460） | `assets/characters/heroes/shadow-battle.png`（214×460） |
 
 影子是成年狼兽人消防员：炭黑色毛，奶油色口鼻和耳内，青色眼睛，棕色大尾巴，裸足黑爪。藏青色消防服，黄色反光条，领口黄色兜帽，空手。脸和身材按磊的硬朗、健壮比例。袖标在角色的左臂，正面看在画面右侧。行走图左向是右向的镜像。侧向两帧是不同的前后脚，抬起的那只脚贴着地面迈步。战斗图是 3/4 侧后方、面向画面右侧；这张图的袖标画在靠近镜头的袖子上。`partyHeadTop.shadow` 是 0。装备各自一套，存档写在 `gear.shadow`。旧档没有这一段时，影子的六格是空的，并且保持不出战。
 
@@ -393,5 +393,5 @@ Logo 是横幅纹章，左右狼爪印，中间暂时写「广告招商中」，
 
 ## 教堂牧师
 
-教堂室内 (7, 3) 站着牧师，贴图 `assets/characters/pastor.png`，和店员、铁匠同一套 96 高抠图。对上他打开教堂菜单，两项是「复活伙伴」和「对话」。复活列表只列出生命已经是 0 的小队成员，没有死人时列表是空的，只留返回。点中一个活人以外的死人，花 100 金币，生命和魔力回满。金币不够提示「金币不够。」，不复活。对话一句是 `D.pastor.talk`：「愿圣光庇护每一位上路的旅人。」，以后同步到文档表。花费写在 `D.pastor.reviveGold`。预览 `#church` 是教堂里对着牧师，`#pastor` 是菜单，`#revive` 是磊已死亡的复活列表，`#reviveempty` 是空列表。
+教堂室内 (7, 3) 站着牧师，贴图 `assets/characters/npc/pastor.png`，和店员、铁匠同一套 96 高抠图。对上他打开教堂菜单，两项是「复活伙伴」和「对话」。复活列表只列出生命已经是 0 的小队成员，没有死人时列表是空的，只留返回。点中一个活人以外的死人，花 100 金币，生命和魔力回满。金币不够提示「金币不够。」，不复活。对话一句是 `D.pastor.talk`：「愿圣光庇护每一位上路的旅人。」，以后同步到文档表。花费写在 `D.pastor.reviveGold`。预览 `#church` 是教堂里对着牧师，`#pastor` 是菜单，`#revive` 是磊已死亡的复活列表，`#reviveempty` 是空列表。
 

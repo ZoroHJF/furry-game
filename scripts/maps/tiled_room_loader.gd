@@ -118,7 +118,7 @@ static func _parse_tmx(room_id: String, xml: String) -> Dictionary:
 			if open_kind != "":
 				npc["open"] = open_kind
 			npcs.append(npc)
-			var talk: Dictionary = {"text": str(npc.line)}
+			var talk: Dictionary = {"text": str(npc.line), "visual": str(npc.visual)}
 			if open_kind != "":
 				talk["open"] = open_kind
 			talks[cell] = talk

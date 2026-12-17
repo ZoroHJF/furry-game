@@ -114,12 +114,17 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if Input.is_action_just_pressed("interact"):
-		## Menu / battle consume Z themselves; only field dialog may still use interact.
-		if Game.menu_open or Game.in_battle:
+		## The quest confirm closes before this runs, so remember that Z until it is released.
+		var swallow := Game.quest_offer_open or Game.block_interact_hold
+		if Game.block_interact_hold and not Input.is_action_pressed("interact"):
+			Game.block_interact_hold = false
+		if Game.menu_open or Game.in_battle or swallow:
 			return
 		if world and world.has_method("try_interact"):
 			world.try_interact(cell, facing)
 		return
+	if Game.block_interact_hold and not Input.is_action_pressed("interact"):
+		Game.block_interact_hold = false
 
 	if Game.input_blocked():
 		## Menus / battle own the input; keep the standing bob alive.

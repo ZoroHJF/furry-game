@@ -39,7 +39,7 @@
 
 ## 2. 已解耦（本批）
 
-- 角色脚本不再硬编码 `res://assets/characters/{id}-down….png`
+- 角色脚本不再硬编码 `res://assets/characters/heroes/{id}-down….png`
 - 半身像 / 战斗立绘 / 怪物图 / 图标 / 地砖 / FX 路径统一经 `ArtCatalog`
 - `GameData.*_art_path` / `SaveSystem.bust_path` 仅为兼容转发
 - 半身像 Atlas 裁切统一 `ActorVisual.bust_atlas*`
@@ -62,7 +62,7 @@
 |------|------|------|
 | 建筑 | `visual`（如 `castle`、`house-b`、`well`） | `ArtCatalog.building_path` |
 | 道具 | `visual`（如 `tree`、`lamp`） | `ArtCatalog.prop_path` |
-| 字段 NPC | `visual`（如 `villager-cat`、`clerk`） | `ArtCatalog.npc_sprite_path` |
+| 字段 NPC | `visual`（如 `demo_cat`、`town_tiger`） | `ArtCatalog.npc_sprite_path` |
 | 固定怪外观 | `monster_id`（不写 tex） | `ArtCatalog.monster_art_path` |
 | 城墙 | （无地图字段） | `wall_h_path` / `wall_v_path` |
 
@@ -76,7 +76,9 @@
 
 在保持文件名（或同步改 `ArtCatalog`）的前提下：
 
-- `assets/characters/*` 行走帧（目标 **64×64** 单元格、脚底底边之上 4px）、bust、battle、怪物立绘
+- `assets/characters/heroes/*` 行走帧（目标 **64×64** 单元格、脚底底边之上 4px）、bust、battle
+- `assets/characters/npc/*` 站立 NPC
+- `assets/characters/monsters/*` 怪物立绘
 - `assets/tiles/*`（含计划中的 `royal_keep` TileSet atlas）
 - `assets/icons/*`、`assets/fx/*`（战斗）、计划中的 `env_fx/`（场景动画）
 - `assets/buildings/*`、`assets/props/*`、`assets/ui/*`
@@ -105,7 +107,7 @@
 ### 新怪物
 
 1. 表填 id、数值、刷怪位置
-2. `assets/characters/{id}.png|jpg|…`；缺图时回退牛头人图
+2. `assets/characters/monsters/{id}.png|jpg|…`；缺图时回退牛头人图
 3. 开战只传 `monster_id`，立绘由 Catalog 解析
 
 ### 新技能

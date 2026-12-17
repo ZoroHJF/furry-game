@@ -5,7 +5,9 @@ extends RefCounted
 ## Does not own combat, inventory, or story rules.
 
 
-const CHAR_DIR := "res://assets/characters/"
+const HERO_DIR := "res://assets/characters/heroes/"
+const NPC_DIR := "res://assets/characters/npc/"
+const MONSTER_DIR := "res://assets/characters/monsters/"
 const ICON_DIR := "res://assets/icons/"
 const TILE_DIR := "res://assets/tiles/"
 ## Runtime copy of Royal Keep atlas + TileSet (vendor pack stays in map/royal_keep/).
@@ -86,13 +88,13 @@ static func walk_frame_paths(member_id: String) -> Dictionary:
 		var six: Array = []
 		for i in _WALK6_FRAMES:
 			## Zero-padded: legacy 4-frame sheets already use "{id}-{dir}-1/-3.png".
-			six.append("%s%s-%s-%02d.png" % [CHAR_DIR, prefix, dir, i])
+			six.append("%s%s-%s-%02d.png" % [HERO_DIR, prefix, dir, i])
 		if _exists(str(six[0])):
 			out[dir] = six
 			continue
 		var frames: Array = []
 		for suf in _WALK_SUFFIXES:
-			frames.append("%s%s-%s%s.png" % [CHAR_DIR, prefix, dir, suf])
+			frames.append("%s%s-%s%s.png" % [HERO_DIR, prefix, dir, suf])
 		out[dir] = frames
 	return out
 
@@ -110,35 +112,38 @@ static func dialog_portrait_file(actor_id: String, expr: int = 0) -> String:
 		var base := "%s%s-0.png" % [DIALOG_PORTRAIT_DIR, actor_id]
 		if _exists(base):
 			return base
+	var plain := "%s%s.png" % [DIALOG_PORTRAIT_DIR, actor_id]
+	if _exists(plain):
+		return plain
 	return ""
 
 
 static func bust_path(member_id: String) -> String:
 	match member_id:
 		"ray":
-			return CHAR_DIR + "ray-bust.png"
+			return HERO_DIR + "ray-bust.png"
 		"shadow":
-			return CHAR_DIR + "shadow-bust.png"
+			return HERO_DIR + "shadow-bust.png"
 		_:
-			return CHAR_DIR + "zoro-bust.png"
+			return HERO_DIR + "zoro-bust.png"
 
 
 static func battle_art_path(member_id: String) -> String:
 	match member_id:
 		"ray":
-			return CHAR_DIR + "ray-battle.png"
+			return HERO_DIR + "ray-battle.png"
 		"shadow":
-			return CHAR_DIR + "shadow-battle.png"
+			return HERO_DIR + "shadow-battle.png"
 		_:
-			return CHAR_DIR + "zoro-battle.png"
+			return HERO_DIR + "zoro-battle.png"
 
 
 static func monster_art_path(monster_id: String) -> String:
 	for ext in ["png", "jpg", "jpeg", "webp"]:
-		var path := "%s%s.%s" % [CHAR_DIR, monster_id, ext]
+		var path := "%s%s.%s" % [MONSTER_DIR, monster_id, ext]
 		if _exists(path):
 			return path
-	var fallback := CHAR_DIR + "minotaur.png"
+	var fallback := MONSTER_DIR + "minotaur.png"
 	if _exists(fallback):
 		return fallback
 	return ""
@@ -245,7 +250,7 @@ static func npc_sprite_path(visual_id: String) -> String:
 	if visual_id.is_empty():
 		return ""
 	for ext in ["png", "jpg", "jpeg", "webp"]:
-		var path := "%s%s.%s" % [CHAR_DIR, visual_id, ext]
+		var path := "%s%s.%s" % [NPC_DIR, visual_id, ext]
 		if _exists(path):
 			return path
 	return ""

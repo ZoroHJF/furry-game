@@ -73,7 +73,7 @@ func tick_idle(delta: float) -> void:
 		idle_active = true
 		idle_t = 0.0
 	idle_t += delta
-	_bob(-IDLE_BOB_PX * 0.5 * (1.0 - cos(TAU * idle_t / IDLE_BOB_SEC)))
+	_bob(idle_bob_dy(idle_t))
 	_ActorVisual.apply_walk_frame(sprite, frames, facing, rest_frame())
 
 
@@ -92,6 +92,11 @@ func stop_idle() -> void:
 func apply_frame(index: int) -> void:
 	stop_idle()
 	_ActorVisual.apply_walk_frame(sprite, frames, facing, index)
+
+
+static func idle_bob_dy(elapsed: float) -> float:
+	## 0 at the baseline, -IDLE_BOB_PX at mid-cycle. Feet never drop below the baseline.
+	return -IDLE_BOB_PX * 0.5 * (1.0 - cos(TAU * elapsed / IDLE_BOB_SEC))
 
 
 func _bob(dy: float) -> void:

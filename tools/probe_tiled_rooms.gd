@@ -68,7 +68,7 @@ func _run() -> void:
 	else:
 		var n: Dictionary = shop.npcs[0]
 		lines.append("shop npc visual=%s open=%s" % [str(n.get("visual")), str(n.get("open"))])
-		if str(n.get("visual")) != "clerk" or str(n.get("open")) != "shop":
+		if str(n.get("visual")) != "town_tiger" or str(n.get("open")) != "shop":
 			ok = false
 			lines.append("FAIL shop clerk open")
 

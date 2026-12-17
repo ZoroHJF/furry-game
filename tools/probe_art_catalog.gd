@@ -98,13 +98,14 @@ func _run() -> void:
 		if art.load_texture(pp) == null:
 			push_error("prop/wall visual missing %s" % pid)
 			ok = false
-	if art.dialog_portrait_file("zoro", 3) != "":
-		push_error("dialog portrait should be empty until a file exists")
+	var zoro_face: String = str(art.dialog_portrait_file("zoro", 3))
+	if not str(zoro_face).ends_with("zoro.png"):
+		push_error("zoro dialog should fall back to zoro.png, got %s" % zoro_face)
 		ok = false
 	if art.dialog_portrait_file("", 0) != "":
 		push_error("blank dialog portrait id should be empty")
 		ok = false
-	for nid in ["villager-cat", "clerk", "smith", "pastor"]:
+	for nid in ["demo_cat", "town_tiger", "town_bull", "town_baicai"]:
 		if art.load_texture(art.npc_sprite_path(nid)) == null:
 			push_error("npc visual missing %s" % nid)
 			ok = false

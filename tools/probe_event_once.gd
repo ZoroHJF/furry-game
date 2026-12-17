@@ -25,6 +25,7 @@ func _run() -> void:
 	if g.quest_offer_open or g.active_dialog_id != "dlg_demo_cat_01":
 		ok = false
 		lines.append("FAIL expect intro dialog first")
+	g.dialog_advance()
 	g.dialog_choice_cursor = 0
 	g.dialog_advance()
 	g.dialog_advance()

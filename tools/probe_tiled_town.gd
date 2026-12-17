@@ -88,7 +88,7 @@ func _run() -> void:
 	var cat_ok := false
 	for n in town.npcs:
 		lines.append("npc %s" % str(n))
-		if str(n.get("npc_id")) == "demo_cat" and str(n.get("visual")) == "villager-cat":
+		if str(n.get("npc_id")) == "demo_cat" and str(n.get("visual")) == "demo_cat":
 			cat_ok = true
 			var c := Vector2i(int(n.x), int(n.y))
 			var talk = town.talks.get(c, {})

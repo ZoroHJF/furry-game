@@ -165,7 +165,7 @@ static func _parse(xml: String) -> Dictionary:
 			if cell.x < 0 or cell.y < 0 or cell.x >= cols or cell.y >= rows:
 				continue
 			var npc_id := str(obj.get("npc_id", ""))
-			var visual := str(obj.get("visual", "villager-cat"))
+			var visual := str(obj.get("visual", "demo_cat"))
 			var line := str(obj.get("line", ""))
 			if line.is_empty() and npc_id == "demo_cat":
 				line = CAT_LINE

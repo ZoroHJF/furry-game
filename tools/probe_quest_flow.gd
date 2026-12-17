@@ -22,7 +22,7 @@ func _run() -> void:
 	g.reset_new_game()
 	g.leave_title()
 
-	var talk = _Town.build().talks.get(Vector2i(27, 18), null)
+	var talk = _talk_for(_Town.build(), "demo_cat")
 	if typeof(talk) != TYPE_DICTIONARY or str(talk.get("npc_id", "")) != "demo_cat":
 		ok = false
 		lines.append("FAIL town cat hook")
@@ -42,6 +42,7 @@ func _run() -> void:
 		lines.append("FAIL quest active before confirm")
 
 	## 1b) Casual choice "只是随便走走" ends without offer
+	g.dialog_advance() ## show choices
 	g.dialog_choice_cursor = 1
 	g.dialog_advance() ## → 02b
 	g.dialog_advance() ## finish 02b (no next)
@@ -56,6 +57,7 @@ func _run() -> void:
 
 	## 2) Quest path: 打听消息 → 03 → offer
 	g.notify_interact("demo_cat")
+	g.dialog_advance() ## show choices
 	g.dialog_choice_cursor = 0
 	g.dialog_advance() ## → 02a
 	g.dialog_advance() ## → 03
@@ -135,6 +137,7 @@ func _run() -> void:
 	g.reset_new_game()
 	g.leave_title()
 	g.notify_interact("demo_cat")
+	g.dialog_advance()
 	g.dialog_choice_cursor = 0
 	g.dialog_advance()
 	g.dialog_advance()
@@ -145,6 +148,7 @@ func _run() -> void:
 	if g.active_dialog_id != "dlg_demo_cat_01":
 		ok = false
 		lines.append("FAIL re-intro after abandon")
+	g.dialog_advance()
 	g.dialog_choice_cursor = 0
 	g.dialog_advance()
 	g.dialog_advance()
@@ -160,19 +164,28 @@ func _run() -> void:
 		else:
 			lines.append("abandon→re-dialog→offer ok")
 
-	## 9) Legacy talk + buy
+	## 9) Idle line on the live town cat, then a shop buy.
 	g.reset_new_game()
-	var rabbit = _Town.build().talks.get(Vector2i(40, 18), null)
-	if typeof(rabbit) == TYPE_STRING:
-		g.show_dialog(str(rabbit))
+	var cat = _talk_for(_Town.build(), "demo_cat")
+	if typeof(cat) == TYPE_DICTIONARY and str(cat.get("line", "")) != "":
+		g.show_dialog(str(cat.get("line")))
 		g.close_dialog()
-		lines.append("legacy talk ok")
+		lines.append("cat idle line ok")
 	else:
 		ok = false
-		lines.append("FAIL rabbit talk")
+		lines.append("FAIL cat idle line")
 	lines.append("buy ok: %s" % g.buy_item("potion"))
 
 	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
 	for line in lines:
 		print(line)
 	quit(0 if ok else 1)
+
+
+func _talk_for(town: Dictionary, npc_id: String):
+	var talks: Dictionary = town.get("talks", {})
+	for cell in talks:
+		var talk = talks[cell]
+		if typeof(talk) == TYPE_DICTIONARY and str(talk.get("npc_id", "")) == npc_id:
+			return talk
+	return null

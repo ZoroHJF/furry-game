@@ -5,6 +5,7 @@ const TileIds = preload("res://scripts/maps/tile_ids.gd")
 const MapZones = preload("res://scripts/maps/map_zones.gd")
 const RoyalKeepPilot = preload("res://scripts/maps/royal_keep_pilot.gd")
 const _Follower = preload("res://scripts/actors/follower.gd")
+const _WalkAnimator = preload("res://scripts/presentation/walk_animator.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const DayNight = preload("res://scripts/presentation/day_night.gd")
@@ -52,6 +53,8 @@ var _point_lights: Array = []
 var _light_tex: Texture2D = null
 var _bgm_player: AudioStreamPlayer = null
 var _bgm_path: String = ""
+## Talk NPCs only. Each entry is {sprite, t}. The anchor stays on the foot.
+var _npc_bobs: Array = []
 ## Tile layers that must Y-sort with the player (walls/faces). Parent: Entities.
 const TILED_OCCLUSION_LAYERS := {
 	"wall": true,
@@ -78,6 +81,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_npc_idle(delta)
 	_update_follower_poses()
 	_atmosphere_tick += delta
 	if _atmosphere_tick >= ATMOSPHERE_REFRESH_SEC:
@@ -396,7 +400,7 @@ func _update_follower_poses() -> void:
 
 
 func try_interact(from: Vector2i, facing: String) -> void:
-	if Game.transitioning or Game.in_battle or Game.menu_open or Game.quest_ui_open:
+	if Game.transitioning or Game.in_battle or Game.menu_open or Game.quest_ui_open or Game.quest_offer_open:
 		return
 	if Game.dialog_open:
 		Game.dialog_advance()
@@ -432,7 +436,10 @@ func _handle_talk(talk) -> void:
 	if typeof(talk) == TYPE_DICTIONARY:
 		var open_kind := str(talk.get("open", ""))
 		if open_kind != "":
-			Game.open_menu_screen(open_kind)
+			Game.open_menu_screen(open_kind, {
+				"visual": str(talk.get("visual", "")),
+				"line": str(talk.get("text", talk.get("line", ""))),
+			})
 			return
 		var npc_id := str(talk.get("npc_id", talk.get("npc", "")))
 		var dialog_id := str(talk.get("dialog_id", talk.get("dialog", "")))
@@ -601,6 +608,7 @@ func _spawn_tiled_lights(lights: Array) -> void:
 
 
 func _clear_entities_except_player() -> void:
+	_npc_bobs.clear()
 	for child in entities.get_children():
 		if child == player:
 			continue
@@ -963,7 +971,13 @@ func _prop_default_scale_h(visual_or_path: String) -> float:
 
 
 func _spawn_npcs(npcs: Array) -> void:
+	_npc_bobs.clear()
 	for n in npcs:
+		## Anchor stays on the foot so Y-sort and map_cell do not bob.
+		var anchor := Node2D.new()
+		var foot := Vector2(n.x * Game.TILE + Game.TILE * 0.5, n.y * Game.TILE + Game.TILE)
+		anchor.position = foot
+		anchor.set_meta("map_cell", Vector2i(n.x, n.y))
 		var spr := Sprite2D.new()
 		var entry: Dictionary = n.duplicate()
 		if str(entry.get("monster_id", "")) == "" and str(entry.get("visual_kind", "")) == "":
@@ -971,16 +985,33 @@ func _spawn_npcs(npcs: Array) -> void:
 		spr.texture = _Art.map_entry_texture(entry)
 		spr.centered = true
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var foot := Vector2(n.x * Game.TILE + Game.TILE * 0.5, n.y * Game.TILE + Game.TILE)
-		spr.position = foot
-		spr.set_meta("map_cell", Vector2i(n.x, n.y))
 		if spr.texture:
 			var target_h: float = float(n.get("scale_h", 56.0))
 			var s := minf(1.0, target_h / float(spr.texture.get_height()))
 			spr.scale = Vector2(s, s)
 			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
 		spr.z_index = 0
-		entities.add_child(spr)
+		anchor.add_child(spr)
+		entities.add_child(anchor)
+		_npc_bobs.append({"sprite": spr, "t": 0.0})
+
+
+func _tick_npc_idle(delta: float) -> void:
+	var i := _npc_bobs.size() - 1
+	while i >= 0:
+		var item: Dictionary = _npc_bobs[i]
+		var spr: Sprite2D = item.get("sprite")
+		var anchor := spr.get_parent() if is_instance_valid(spr) else null
+		var gone := spr == null or not is_instance_valid(spr) or spr.is_queued_for_deletion()
+		gone = gone or anchor == null or anchor.is_queued_for_deletion()
+		if gone:
+			_npc_bobs.remove_at(i)
+			i -= 1
+			continue
+		var t := float(item.get("t", 0.0)) + delta
+		item["t"] = t
+		spr.position.y = _WalkAnimator.idle_bob_dy(t)
+		i -= 1
 
 
 func _spawn_tall_grass() -> void:

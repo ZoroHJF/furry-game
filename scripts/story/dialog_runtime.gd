@@ -108,7 +108,9 @@ static func _show_node(dialog_id: String) -> void:
 	g.dialog_choice_cursor = 0
 	g.dialog_speaker = str(node.get("speaker", ""))
 	g.dialog_expr = int(node.get("expr", 0))
+	g.dialog_choices_shown = false
 	g.dialog_open = true
 	g.dialog_requested.emit(line)
-	g.dialog_choices_changed.emit(visible_choices(dialog_id))
+	## Line first. Options appear on the next Z (see Game.dialog_advance).
+	g.dialog_choices_changed.emit([])
 	g.dialog_node_changed.emit(dialog_id)

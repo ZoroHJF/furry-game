@@ -40,7 +40,7 @@
 | `east 水面` | 该图「水面」区域格（区域几何在地图 `zones`） | 同上 |
 
 - 开战：`Game.start_battle(wild, monster_id, fixed_cell)`。
-- 战斗按 `battle_monster_id` 取数值/立绘/掉落；立绘 `assets/characters/{id}.png|jpg|…`，缺则回退牛头人图。
+- 战斗按 `battle_monster_id` 取数值/立绘/掉落；立绘 `assets/characters/monsters/{id}.png|jpg|…`，缺则回退牛头人图。
 - 定点清除：`cleared_fixed["map:x,y"]`；东图原牛头人格兼容 `minotaur_alive`。
 - **区域几何**：地图 `*_data.gd` 的 `zones`（`id` + `rects`/`cells`），由 `MapZones` 展开；区域名须与怪物表一致。东图已有 `高草`，`水面`/`山洞` 为空占位。地图表 `note` 不做遇怪依据。
 
