@@ -7,17 +7,18 @@ const HP_SLOT_ORDER: Array = [1, 2, 3, 4] ## top → bottom
 
 ## Confirmed mockup feet (stage 1280×500), 30° CCW near-square, party BL / enemy TR.
 ## Party 2/3 swapped vs original mockup corners.
+## Shifted up 40px so the front rank clears the log bar under the stage.
 const _PARTY_FEET: Dictionary = {
-	3: Vector2(172, 275),
-	1: Vector2(318, 354),
-	4: Vector2(102, 386),
-	2: Vector2(248, 465),
+	3: Vector2(172, 235),
+	1: Vector2(318, 314),
+	4: Vector2(102, 346),
+	2: Vector2(248, 425),
 }
 const _ENEMY_FEET: Dictionary = {
-	3: Vector2(1078, 185),
-	1: Vector2(932, 264),
-	4: Vector2(1148, 294),
-	2: Vector2(1002, 375),
+	3: Vector2(1078, 145),
+	1: Vector2(932, 224),
+	4: Vector2(1148, 254),
+	2: Vector2(1002, 335),
 }
 
 const _TRAIT_DEF := "防御"
@@ -26,11 +27,11 @@ const _TRAIT_AID := "辅助"
 
 
 static func party_feet(slot: int) -> Vector2:
-	return _PARTY_FEET.get(slot, Vector2(220, 390))
+	return _PARTY_FEET.get(slot, Vector2(220, 350))
 
 
 static func enemy_feet(slot: int) -> Vector2:
-	return _ENEMY_FEET.get(slot, Vector2(1000, 300))
+	return _ENEMY_FEET.get(slot, Vector2(1000, 260))
 
 
 static func trait_of_member(member_id: String) -> String:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bc6jyg8h08klm"
-path="res://.godot/imported/shadow.png-5c479010172858ba5479d8739ad00e82.ctex"
+uid="uid://csb4odbhouufe"
+path="res://.godot/imported/zoro_1.png-448a719ad310e0be00450cf848b49030.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/portraits/dialog/shadow.png"
-dest_files=["res://.godot/imported/shadow.png-5c479010172858ba5479d8739ad00e82.ctex"]
+source_file="res://assets/portraits/dialog/zoro_1.png"
+dest_files=["res://.godot/imported/zoro_1.png-448a719ad310e0be00450cf848b49030.ctex"]
 
 [params]
 

@@ -1,5 +1,6 @@
 extends Control
-## Bottom dialog panel. Party lines put the face on the left; NPC lines put it on the right.
+## Bottom dialog panel. The first speaker of a conversation stands on the left.
+## Each time the speaker changes, the portrait moves to the other side.
 ## Plain chat: Z closes. Story: choices or Z to advance.
 
 
@@ -197,16 +198,16 @@ func _restore_panel() -> void:
 
 
 func _place_face_frame() -> void:
-	var party := Game.dialog_speaker == "party"
+	var on_left := Game.dialog_face_left
 	var pw := _panel_size().x
 	var ph := _panel_size().y
-	var local_x := -PORTRAIT_OUT if party else pw + PORTRAIT_OUT - PORTRAIT_PX
+	var local_x := -PORTRAIT_OUT if on_left else pw + PORTRAIT_OUT - PORTRAIT_PX
 	var local_y := ph - NAME_GAP - PORTRAIT_PX
 	_portrait_frame.position = Vector2(panel.offset_left + local_x, panel.offset_top + local_y)
 	_portrait_frame.size = Vector2(PORTRAIT_PX, PORTRAIT_PX)
 	_name_label.position = Vector2(local_x, ph - NAME_GAP)
 	_name_label.size = Vector2(PORTRAIT_PX, NAME_GAP)
-	if party:
+	if on_left:
 		_text_left = local_x + PORTRAIT_PX + PAD
 		_text_right = pw - PAD
 	else:

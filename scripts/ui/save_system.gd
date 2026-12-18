@@ -158,6 +158,9 @@ static func capture(field) -> Dictionary:
 		"party": Game.party.duplicate(true),
 		"deployed": Game.deployed.duplicate(true),
 		"leader_id": Game.leader_id,
+		"respawn_map": Game.respawn_map,
+		"respawn_x": Game.respawn_cell.x,
+		"respawn_y": Game.respawn_cell.y,
 		"learned": Game.learned.duplicate(true),
 		"inventory": Game.inventory.duplicate(true),
 		"gear_bag": Game.gear_bag.duplicate(true),
@@ -215,6 +218,13 @@ static func apply_snap(snap: Dictionary) -> void:
 		Game.deployed = snap.deployed.duplicate(true)
 		Game.party_changed.emit()
 	Game.leader_id = str(snap.get("leader_id", ""))
+	Game.respawn_map = str(snap.get("respawn_map", ""))
+	var imprint_x = snap.get("respawn_x", null)
+	var imprint_y = snap.get("respawn_y", null)
+	if (typeof(imprint_x) == TYPE_FLOAT or typeof(imprint_x) == TYPE_INT) and (typeof(imprint_y) == TYPE_FLOAT or typeof(imprint_y) == TYPE_INT):
+		Game.respawn_cell = Vector2i(int(imprint_x), int(imprint_y))
+	else:
+		Game.respawn_cell = Vector2i(-1, -1)
 	if Game.leader_id != "" and not bool(Game.deployed.get(Game.leader_id, false)):
 		Game.leader_id = ""
 	if typeof(snap.get("learned", null)) == TYPE_DICTIONARY:

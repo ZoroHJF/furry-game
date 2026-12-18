@@ -80,7 +80,7 @@ func _run() -> void:
 		ok = false
 
 	## M-A UI paths (title / quest book).
-	for uk in ["cover", "title-logo", "title-btn", "title-btn-on", "quest-book"]:
+	for uk in ["cover", "title-logo", "title-btn", "title-btn-on", "quest-book", "menu"]:
 		if art.ui_texture(uk) == null:
 			push_error("ui texture missing %s" % uk)
 			ok = false
@@ -98,9 +98,17 @@ func _run() -> void:
 		if art.load_texture(pp) == null:
 			push_error("prop/wall visual missing %s" % pid)
 			ok = false
+	var zoro_default: String = str(art.dialog_portrait_file("zoro", 0))
+	if not zoro_default.ends_with("zoro_1.png"):
+		push_error("zoro default dialog should be zoro_1.png, got %s" % zoro_default)
+		ok = false
 	var zoro_face: String = str(art.dialog_portrait_file("zoro", 3))
-	if not str(zoro_face).ends_with("zoro.png"):
-		push_error("zoro dialog should fall back to zoro.png, got %s" % zoro_face)
+	if not zoro_face.ends_with("zoro_3.png"):
+		push_error("zoro expr 3 should be zoro_3.png, got %s" % zoro_face)
+		ok = false
+	var tiger_face: String = str(art.dialog_portrait_file("town_tiger", 0))
+	if not tiger_face.ends_with("town_tiger.png"):
+		push_error("town_tiger default should stay town_tiger.png, got %s" % tiger_face)
 		ok = false
 	if art.dialog_portrait_file("", 0) != "":
 		push_error("blank dialog portrait id should be empty")

@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Top-left field HUD: gold strip + one row per deployed member.
 
 const _Ui = preload("res://scripts/ui/ui_style.gd")
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 
 const VIEW_W := 1280.0
@@ -160,7 +161,12 @@ func _build_row(id: String, index: int) -> Dictionary:
 	face_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face_frame.add_child(face_bg)
 	var face := TextureRect.new()
-	face.texture = _ActorVisual.bust_atlas_for(id)
+	# Prefer the 46px avatar scaled from dialog {id}_7. Other screens still crop the bust.
+	var avatar_path := _Art.hud_avatar_path(id)
+	if avatar_path != "":
+		face.texture = _Art.load_texture(avatar_path)
+	else:
+		face.texture = _ActorVisual.bust_atlas_for(id)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_SCALE
 	face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

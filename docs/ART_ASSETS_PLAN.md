@@ -66,7 +66,8 @@ assets/
     monsters/              # 怪物立绘（minotaur 等）
 
   portraits/
-    avatar/                # 高清头像
+    avatar/                # 左上角角色栏：46×46，来自对话表情 {id}_7.png
+      card/                # 小队、存档、装备底栏：106×106，来自 {id}_1.png
     dialog/                # 对话表情：276×276。{id}.png 或 {id}-{表情号}.png，0 为默认脸
     bust/                  # 高清立绘
   battle/

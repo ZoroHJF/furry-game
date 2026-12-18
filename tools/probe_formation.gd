@@ -28,8 +28,10 @@ func _run() -> void:
 	if str(Form.CARD_SLOT_ORDER) != str([4, 3, 2, 1]):
 		ok = false; print("FAIL CARD_SLOT_ORDER")
 	# feet 2/3 swapped: slot2 at former BR, slot3 at former TL
-	if Form.party_feet(2) != Vector2(248, 465) or Form.party_feet(3) != Vector2(172, 275):
+	if Form.party_feet(2) != Vector2(248, 425) or Form.party_feet(3) != Vector2(172, 235):
 		ok = false; print("FAIL party 2/3 feet swap")
+	if Form.enemy_feet(2) != Vector2(1002, 335) or Form.enemy_feet(3) != Vector2(1078, 145):
+		ok = false; print("FAIL enemy feet shift")
 	# overflow def: two defenders + one atk
 	# temporarily set traits via party
 	var labels = Form.display_names_for_enemies([
@@ -99,5 +101,23 @@ func _run() -> void:
 	var err = load("res://scripts/combat/battle_overlay.gd")
 	if err == null:
 		ok = false; print("FAIL load overlay")
+	else:
+		var overlay: Node = err.new()
+		root.add_child(overlay)
+		await process_frame
+		var ui := overlay.get_child(0)
+		var dim := ui.get_child(0) as ColorRect
+		var logp := ui.get_child(2) as Panel
+		var enemy := ui.get_child(3) as Panel
+		var bottom := ui.get_child(4) as Panel
+		if dim == null or dim.size != Vector2(1280, 720):
+			ok = false; print("FAIL dim size ", dim.size if dim != null else "null")
+		if logp == null or logp.position != Vector2(24, 446) or logp.size != Vector2(720, 40):
+			ok = false; print("FAIL log bar ", logp.position if logp != null else "null")
+		if logp != null and enemy != null and bottom != null:
+			var gap_enemy := bottom.position.y - (enemy.position.y + enemy.size.y)
+			var gap_log := bottom.position.y - (logp.position.y + logp.size.y)
+			if not is_equal_approx(gap_enemy, gap_log) or not is_equal_approx(gap_log, 22.0):
+				ok = false; print("FAIL bar gap enemy=", gap_enemy, " log=", gap_log)
 	print("RESULT: ", "PASS" if ok else "FAIL")
 	quit(0 if ok else 1)

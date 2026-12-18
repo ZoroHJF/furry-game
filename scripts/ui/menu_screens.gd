@@ -334,7 +334,7 @@ func _set_quality_icon_bg(bg: ColorRect, key: String) -> void:
 	bg.color = _GameData.quality_frame(key) if key != "" else Color(26.0 / 255.0, 18.0 / 255.0, 12.0 / 255.0, 0.55)
 
 
-func _add_portrait(parent: Control, id: String, x: float, y: float, size: float) -> void:
+func _add_portrait(parent: Control, id: String, x: float, y: float, size: float, card_face: bool = false) -> void:
 	var frame := ColorRect.new()
 	frame.color = Color("e6c36a")
 	frame.position = Vector2(x, y)
@@ -348,10 +348,15 @@ func _add_portrait(parent: Control, id: String, x: float, y: float, size: float)
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(inner)
 	var tex := TextureRect.new()
-	tex.texture = _ActorVisual.bust_atlas_for(id)
+	var card_path := _Art.card_avatar_path(id) if card_face else ""
+	if card_path != "":
+		tex.texture = _Art.load_texture(card_path)
+		tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	else:
+		tex.texture = _ActorVisual.bust_atlas_for(id)
+		tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex.stretch_mode = TextureRect.STRETCH_SCALE
-	tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tex.position = Vector2(3, 3)
 	tex.size = Vector2(size - 6, size - 6)
 	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -579,7 +584,7 @@ func _draw_party_main(bg: Panel) -> void:
 		card.size = Vector2(360, 156)
 		card.add_theme_stylebox_override("panel", _Ui.button_style(i == _party_member))
 		bg.add_child(card)
-		_add_portrait(card, id, 14, 22, 112)
+		_add_portrait(card, id, 14, 22, 112, true)
 		_label(card, "角色：%s" % _dash(str(m.name)), 140, 20, 200, 24, 18)
 		_label(card, "属性：%s" % _dash(str(m.element)), 140, 50, 200, 24, 18)
 		_label(card, "等级：%d" % int(m.level), 140, 80, 200, 24, 18)
@@ -746,7 +751,7 @@ func _draw_party_skills(bg: Panel) -> void:
 	var selected_id := str(ids[_party_member])
 	var m: Dictionary = Game.member(selected_id)
 	_label(bg, "调整技能", 36, 28, 400, 36, 30)
-	_add_portrait(bg, selected_id, 36, 84, 96)
+	_add_portrait(bg, selected_id, 36, 84, 96, true)
 	_label(bg, str(m.name), 152, 96, 300, 32, 28)
 	_label(bg, "%s    Lv %d" % [_dash(str(m.race)), int(m.level)], 152, 140, 300, 28, 20, Color("e6c36a"))
 	_label(bg, "亮起的星星会进入战斗。出战技能最多 4 个。", 36, 200, 800, 28, 20, Color("c4a882"))
@@ -911,7 +916,7 @@ func _refresh_gear() -> void:
 		var id := str(faces[fi])
 		var fx := float(fi) * pitch + (pitch - 64.0) * 0.5
 		var fy := band_y + 10.0
-		_add_portrait(left, id, fx, fy, 64)
+		_add_portrait(left, id, fx, fy, 64, true)
 		var name_l := _label(left, str(Game.member(id).name), fx - 10, fy + 68, 84, 22, 16, Color("e6c36a") if id == _gear_who else Color("f6e7c1"))
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var mid: String = id
@@ -1412,7 +1417,7 @@ func _refresh_shop() -> void:
 	_label(bg, "上下选择，列表可滚动。Z 确定；右上角 × 或键盘 X 关闭。", left_x, 600, left_w - 16, 28, 18, Color("c4a882"))
 	var hint := "选择购买、出售或对话。Z 确定；× 离开。"
 	if _shop_kind == "church":
-		hint = "选择复活、休息或对话。Z 确定；× 离开。" if _shop_page == "root" else "点选要复活的伙伴。Z 确定；× 返回柜台。"
+		hint = "选择复活、休息、刻印或对话。Z 确定；× 离开。" if _shop_page == "root" else "点选要复活的伙伴。Z 确定；× 返回柜台。"
 	elif _shop_page == "buy":
 		hint = "上下翻动列表，Z 购买；× 返回柜台。"
 	elif _shop_page == "sell":
@@ -1506,7 +1511,7 @@ func _shop_preview_fallback() -> String:
 	if _shop_note != "":
 		return _shop_note
 	if _shop_kind == "church":
-		return "选择复活、休息，或听听牧师的话。"
+		return "选择复活、休息、刻印，或听听牧师的话。"
 	if _shop_page == "buy":
 		return "选择商品查看详情。"
 	if _shop_page == "sell":
@@ -1616,6 +1621,17 @@ func _church_entries() -> Array:
 				_begin_church_rest()
 		})
 		out.append({
+			"label": "刻印",
+			"preview": {
+				"kind": "action",
+				"title": "刻印",
+				"body": "把小队团灭后的复活点设在这座城镇。",
+			},
+			"act": func():
+				_shop_cursor = _nav.cursor
+				_show_imprint_confirm_popup()
+		})
+		out.append({
 			"label": "对话",
 			"preview": {"kind": "action", "title": "对话", "body": str(_GameData.pastor().talk)},
 			"act": func(): _shop_talk()
@@ -1676,6 +1692,59 @@ func _on_shop_dialog_closed() -> void:
 	_shop_dialog = false
 	if _kind == Kind.SHOP:
 		_root.visible = true
+
+
+func _show_imprint_confirm_popup() -> void:
+	_close_shop_pop_only()
+	var town_name := Game.church_town_name()
+	_shop_pop_mode = "confirm"
+	var overlay := Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(overlay)
+	_shop_pop = overlay
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.62)
+	dim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_close_shop_pop()
+	)
+	overlay.add_child(dim)
+	var panel := Panel.new()
+	panel.position = Vector2(300, 200)
+	panel.size = Vector2(680, 280)
+	panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.96), Color("e6c36a")))
+	overlay.add_child(panel)
+	_label(panel, "是否将复活点设置在%s？" % town_name, 40, 56, 600, 80, 26).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	_nav.clear()
+	var yes := Button.new()
+	yes.text = "确认"
+	yes.focus_mode = Control.FOCUS_NONE
+	yes.position = Vector2(60, 170)
+	yes.size = Vector2(180, 52)
+	_Ui.apply_button(yes)
+	var do_set := func():
+		var placed := Game.imprint_respawn()
+		_shop_note = "复活点已设在%s。" % placed
+		_close_shop_pop_only()
+		_refresh_shop()
+	yes.pressed.connect(do_set)
+	panel.add_child(yes)
+	_nav.add(yes, do_set)
+
+	var no := Button.new()
+	no.text = "取消"
+	no.focus_mode = Control.FOCUS_NONE
+	no.position = Vector2(320, 170)
+	no.size = Vector2(180, 52)
+	_Ui.apply_button(no)
+	no.pressed.connect(_close_shop_pop)
+	panel.add_child(no)
+	_nav.add(no, _close_shop_pop)
+	_nav.set_cursor(0)
+	_note.text = "确认刻印？左右选择，Z 确定；× 关闭弹窗。"
 
 
 func _begin_church_rest() -> void:

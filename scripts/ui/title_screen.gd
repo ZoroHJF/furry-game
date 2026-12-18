@@ -279,7 +279,7 @@ func _start_new() -> void:
 	Game.reset_new_game()
 	Game.leave_title()
 	_hide_title()
-	Game.goto_map("town", Vector2i(35, 18), "down")
+	Game.start_opening()
 
 
 func _open_load() -> void:

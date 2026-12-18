@@ -22,17 +22,26 @@ var pending_spawn: Vector2i = Vector2i(34, 44)
 var pending_facing: String = "down"
 var return_spot: Vector2i = Vector2i(34, 44)
 var dialog_open: bool = false
-## Who is talking, and which face number to use. speaker "party" = left side, the party leader
-## (first of deployed_ids). expr 0 (or empty in the sheet) is the default face.
-## Numbers are not tied to a mood list in code.
+## Who is talking. expr 0 is the default face. The portrait side alternates:
+## the first speaker of a conversation is on the left, and each speaker change flips.
 var dialog_speaker: String = ""
 var dialog_expr: int = 0
+var dialog_face_left: bool = true
+var dialog_last_speaker: String = ""
+## Empty map means a wipe still returns to town (34, 33). A church imprint fills these.
+var respawn_map: String = ""
+var respawn_cell: Vector2i = Vector2i(-1, -1)
 var transitioning: bool = false
 var in_battle: bool = false
 var menu_open: bool = false
 var title_open: bool = true
 var quest_ui_open: bool = false ## Full quest screen; blocks field like menu_open.
 var quest_offer_open: bool = false ## Accept-confirm popup; blocks field input.
+## True while a cutscene owns the field. Cleared when the cutscene ends or is cancelled.
+var cutscene_open: bool = false
+var cutscene_token: int = 0
+var opening_house_pending: bool = false
+var opening_gate_pending: bool = false
 var block_interact_hold: bool = false ## Confirm used this Z. Ignore it until the key is released.
 var pending_quest_offer_id: String = ""
 var pending_quest_offer_dialog: String = ""
@@ -194,6 +203,7 @@ func input_blocked() -> bool:
 		or title_open
 		or quest_ui_open
 		or quest_offer_open
+		or cutscene_open
 	)
 
 
@@ -217,7 +227,39 @@ func return_to_title() -> void:
 	goto_map("town", Vector2i(34, 44), "down")
 
 
+## New game only. The town door of this house is cell (14, 35).
+## Leaving stands one cell south of that door, the same spot enter_room uses.
+## Death still returns through revive_at_town_gate.
+const OPENING_ROOM := "house2"
+const OPENING_CELL := Vector2i(6, 5)
+const OPENING_EXIT := Vector2i(14, 36)
+
+
+func start_opening() -> void:
+	return_spot = OPENING_EXIT
+	if transitioning or in_battle:
+		return
+	## New game only. The matching flag lives in opening_gate.gd.
+	if get_flag("opening_house_talk") == 0:
+		opening_house_pending = true
+		cutscene_open = true
+	goto_map(OPENING_ROOM, OPENING_CELL, "down")
+
+
+func _cancel_cutscene() -> void:
+	cutscene_token += 1
+	cutscene_open = false
+	opening_house_pending = false
+	opening_gate_pending = false
+	if not is_inside_tree():
+		return
+	var mgr := get_tree().get_first_node_in_group("cutscene_manager")
+	if mgr != null and mgr.has_method("abort"):
+		mgr.abort()
+
+
 func reset_new_game() -> void:
+	_cancel_cutscene()
 	gold = _GameData.start_gold()
 	horns = 0
 	minotaur_alive = true
@@ -225,6 +267,10 @@ func reset_new_game() -> void:
 	battle_monster_id = ""
 	battle_fixed_map = ""
 	battle_fixed_cell = Vector2i(-1, -1)
+	respawn_map = ""
+	respawn_cell = Vector2i(-1, -1)
+	dialog_last_speaker = ""
+	dialog_face_left = true
 	active_dialog_id = ""
 	dialog_choice_cursor = 0
 	story_event_depth = 0
@@ -853,8 +899,16 @@ func _goto_map_async(id: String, spawn: Vector2i, facing: String) -> void:
 	map_reload_requested.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if opening_gate_pending:
+		_cutscene_call("prepare_gate_camera")
 	await _fade(0.0)
 	transitioning = false
+	if opening_gate_pending:
+		opening_gate_pending = false
+		_cutscene_call("play_gate_walk")
+	elif opening_house_pending:
+		opening_house_pending = false
+		_cutscene_call("play_house_intro")
 
 
 func _fade(alpha: float) -> void:
@@ -872,14 +926,43 @@ func enter_room(room_id: String, door_cell: Vector2i) -> void:
 
 
 func leave_room() -> void:
+	if transitioning or in_battle:
+		return
+	## First exit after the new-game house lines. Later visits keep the normal door.
+	if map_id == OPENING_ROOM and get_flag("opening_house_talk") == 1 and get_flag("opening_gate_scene") == 0:
+		opening_gate_pending = true
+		cutscene_open = true
 	goto_map("town", return_spot, "down")
 
 
-func show_dialog(text: String, speaker: String = "") -> void:
-	## Plain one-shot field chat (no story dialog id). expr stays 0; those lines are not in the dialog sheet.
+func _cutscene_call(method: String) -> void:
+	var mgr := get_tree().get_first_node_in_group("cutscene_manager")
+	if mgr != null and mgr.has_method(method):
+		mgr.call(method)
+		return
+	if method.begins_with("play_"):
+		cutscene_open = false
+		push_warning("Cutscene manager missing for %s" % method)
+
+
+func note_dialog_speaker(speaker: String) -> void:
+	## A closed box outside a cutscene is a new conversation, so the first face is on the left.
+	if not dialog_open and not cutscene_open:
+		dialog_last_speaker = ""
+	if dialog_last_speaker == "":
+		dialog_face_left = true
+		dialog_last_speaker = speaker
+	elif speaker != dialog_last_speaker:
+		dialog_face_left = not dialog_face_left
+		dialog_last_speaker = speaker
+
+
+func show_dialog(text: String, speaker: String = "", expr: int = 0) -> void:
+	## Plain one-shot field chat (no story dialog id). expr 0 is the default face.
 	active_dialog_id = ""
+	note_dialog_speaker(speaker)
 	dialog_speaker = speaker
-	dialog_expr = 0
+	dialog_expr = expr
 	dialog_choices_shown = false
 	dialog_open = true
 	dialog_requested.emit(text)
@@ -1213,7 +1296,37 @@ func revive_at_town_gate() -> void:
 	if leader_id != "" and not (bool(deployed.get(leader_id, false)) and is_alive(leader_id)):
 		leader_id = ""
 	party_changed.emit()
-	goto_map("town", Vector2i(34, 44), "down")
+	var dest_map := respawn_map if respawn_map != "" else "town"
+	var dest_cell := respawn_cell if respawn_map != "" else Vector2i(34, 33)
+	goto_map(dest_map, dest_cell, "down")
+
+
+func church_town_id() -> String:
+	## A church room binds its parent town. A field church would bind that map.
+	var row: Dictionary = _GameData.map_by_id(map_id)
+	var parent := str(row.get("parent", ""))
+	if parent != "":
+		return parent
+	return map_id
+
+
+func church_town_name() -> String:
+	var id := church_town_id()
+	var name := str(_GameData.map_by_id(id).get("name", ""))
+	return name if name != "" else id
+
+
+func imprint_respawn() -> String:
+	## Remember the town. Town's wipe cell is the north gate road (34, 33).
+	## Other towns, once they have a church, use that map's registered spawn.
+	var id := church_town_id()
+	respawn_map = id
+	if id == "town":
+		respawn_cell = Vector2i(34, 33)
+	else:
+		var row: Dictionary = _GameData.map_by_id(id)
+		respawn_cell = Vector2i(int(row.get("spawn_x", 0)), int(row.get("spawn_y", 0)))
+	return church_town_name()
 
 
 func build_map(id: String) -> Dictionary:

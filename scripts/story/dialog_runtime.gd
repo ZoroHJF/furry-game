@@ -106,6 +106,7 @@ static func _show_node(dialog_id: String) -> void:
 		line = key
 	g.active_dialog_id = dialog_id
 	g.dialog_choice_cursor = 0
+	g.note_dialog_speaker(str(node.get("speaker", "")))
 	g.dialog_speaker = str(node.get("speaker", ""))
 	g.dialog_expr = int(node.get("expr", 0))
 	g.dialog_choices_shown = false

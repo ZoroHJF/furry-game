@@ -38,6 +38,8 @@ var _warps: Dictionary = {}
 var _doors: Dictionary = {}
 var _talks: Dictionary = {}
 var _battles: Dictionary = {}
+## Cells this visit turned solid for the gate snake, and whether they were solid before.
+var _sealed_prev: Dictionary = {}
 var _zone_at: Dictionary = {} # Vector2i -> Array[String] tags
 var _tall: Dictionary = {} # Vector2i -> true (visual: cells tagged 高草)
 var _title: String = ""
@@ -68,6 +70,9 @@ const DRAW_TOP_Z := 2000
 
 func _ready() -> void:
 	add_to_group("field_world")
+	var cutscene = load("res://scripts/story/cutscene_manager.gd").new()
+	cutscene.name = "CutsceneManager"
+	add_child(cutscene)
 	Game.map_reload_requested.connect(_reload)
 	Game.minotaur_cleared.connect(_on_minotaur_cleared)
 	Game.party_changed.connect(_on_party_changed)
@@ -108,6 +113,7 @@ func _play_current_bgm() -> void:
 func _reload() -> void:
 	# Entities wipe frees follower nodes; only drop the lookup table here.
 	_followers.clear()
+	_sealed_prev.clear()
 	_clear_entities_except_player()
 	_data = Game.build_map(Game.map_id)
 	_cols = _data.cols
@@ -161,18 +167,24 @@ func _reload() -> void:
 			hint_label.text = "WASD 移动 · Z 交谈/开战 · X 菜单 · 城门回城"
 		else:
 			hint_label.text = "WASD 移动 · Z 交谈/进门/开战 · X 菜单 · 南门出城"
+	var cutscene := get_node_or_null("CutsceneManager")
+	if cutscene != null and cutscene.has_method("restore_persisted"):
+		cutscene.restore_persisted()
 
 
 func _on_minotaur_cleared() -> void:
-	var cell := Vector2i(50, 59)
-	_battles.erase(cell)
-	if _sparse:
-		_solid_sparse.erase(cell)
-	for child in entities.get_children():
-		if child == player:
-			continue
-		if child.has_meta("map_cell") and child.get_meta("map_cell") == cell:
-			child.queue_free()
+	## Victory of a fixed fight. The signal name is older than the town gate.
+	var cell: Vector2i = Game.battle_fixed_cell
+	var map := str(Game.battle_fixed_map)
+	if map == "" or cell.x < 0:
+		map = "east"
+		cell = Vector2i(50, 59)
+	if map != str(Game.map_id):
+		return
+	remove_actor_at(cell)
+	var cutscene := get_node_or_null("CutsceneManager")
+	if cutscene != null and cutscene.has_method("on_fixed_cleared"):
+		cutscene.on_fixed_cleared(map, cell)
 
 
 func is_solid(cell: Vector2i) -> bool:
@@ -418,7 +430,10 @@ func try_interact(from: Vector2i, facing: String) -> void:
 	var target := from + dir
 	if _battles.has(target):
 		var b: Dictionary = _battles[target]
-		Game.start_battle(bool(b.get("wild", false)), str(b.get("id", "")), target)
+		var clear_cell := target
+		if b.has("clear_cell"):
+			clear_cell = b.get("clear_cell") as Vector2i
+		Game.start_battle(bool(b.get("wild", false)), str(b.get("id", "")), clear_cell)
 		return
 	if _doors.has(target):
 		var room_id: String = _doors[target]
@@ -975,10 +990,16 @@ func _spawn_npcs(npcs: Array) -> void:
 	for n in npcs:
 		## Anchor stays on the foot so Y-sort and map_cell do not bob.
 		var anchor := Node2D.new()
-		var foot := Vector2(n.x * Game.TILE + Game.TILE * 0.5, n.y * Game.TILE + Game.TILE)
+		var foot := npc_foot(Vector2i(int(n.x), int(n.y)))
 		anchor.position = foot
-		anchor.set_meta("map_cell", Vector2i(n.x, n.y))
+		anchor.set_meta("map_cell", Vector2i(int(n.x), int(n.y)))
+		anchor.set_meta("facing", "down")
+		var nid := str(n.get("npc_id", ""))
+		if nid != "":
+			anchor.set_meta("npc_id", nid)
+			anchor.name = "Npc_" + nid
 		var spr := Sprite2D.new()
+		spr.name = "Sprite"
 		var entry: Dictionary = n.duplicate()
 		if str(entry.get("monster_id", "")) == "" and str(entry.get("visual_kind", "")) == "":
 			entry["visual_kind"] = "npc"
@@ -1000,18 +1021,190 @@ func _tick_npc_idle(delta: float) -> void:
 	var i := _npc_bobs.size() - 1
 	while i >= 0:
 		var item: Dictionary = _npc_bobs[i]
-		var spr: Sprite2D = item.get("sprite")
-		var anchor := spr.get_parent() if is_instance_valid(spr) else null
+		var raw = item.get("sprite")
+		## A freed sprite must be dropped before it is stored in a typed variable.
+		if not is_instance_valid(raw):
+			_npc_bobs.remove_at(i)
+			i -= 1
+			continue
+		var spr: Sprite2D = raw
+		var anchor := spr.get_parent()
 		var gone := spr == null or not is_instance_valid(spr) or spr.is_queued_for_deletion()
 		gone = gone or anchor == null or anchor.is_queued_for_deletion()
 		if gone:
 			_npc_bobs.remove_at(i)
 			i -= 1
 			continue
+		if anchor.has_meta("npc_hold_still"):
+			spr.position.y = 0.0
+			i -= 1
+			continue
 		var t := float(item.get("t", 0.0)) + delta
 		item["t"] = t
 		spr.position.y = _WalkAnimator.idle_bob_dy(t)
 		i -= 1
+
+
+func spawn_field_actor(n: Dictionary) -> Node2D:
+	## One map actor at a foot cell. Used for cutscene appearances such as the gate snake.
+	var cell := Vector2i(int(n.x), int(n.y))
+	var anchor := Node2D.new()
+	anchor.position = npc_foot(cell)
+	anchor.set_meta("map_cell", cell)
+	anchor.set_meta("facing", "down")
+	var nid := str(n.get("npc_id", n.get("monster_id", "")))
+	if nid != "":
+		anchor.set_meta("npc_id", nid)
+		anchor.name = "Npc_" + nid
+	var spr := Sprite2D.new()
+	spr.name = "Sprite"
+	var entry: Dictionary = n.duplicate()
+	if str(entry.get("monster_id", "")) == "" and str(entry.get("visual_kind", "")) == "":
+		entry["visual_kind"] = "npc"
+	spr.texture = _Art.map_entry_texture(entry)
+	if spr.texture == null:
+		anchor.free()
+		return null
+	spr.centered = true
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var target_h: float = float(n.get("scale_h", 56.0))
+	var s := minf(1.0, target_h / float(spr.texture.get_height()))
+	spr.scale = Vector2(s, s)
+	spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
+	spr.z_index = 0
+	anchor.add_child(spr)
+	entities.add_child(anchor)
+	set_cell_solid(cell, true)
+	_npc_bobs.append({"sprite": spr, "t": 0.0})
+	return anchor
+
+
+func npc_foot(cell: Vector2i) -> Vector2:
+	return Vector2(cell.x * Game.TILE + Game.TILE * 0.5, cell.y * Game.TILE + Game.TILE)
+
+
+func dismiss_npc(npc_id: String) -> void:
+	var anchor := npc_by_id(npc_id)
+	if anchor == null or not anchor.has_meta("map_cell"):
+		return
+	remove_actor_at(anchor.get_meta("map_cell"))
+
+
+func ensure_field_npc(npc_id: String, cell: Vector2i, visual: String) -> Node2D:
+	## Put one standing NPC back on a foot cell. Used when the gate pair returns.
+	var anchor := npc_by_id(npc_id)
+	if anchor != null:
+		var here: Vector2i = anchor.get_meta("map_cell")
+		if here != cell:
+			move_npc_cell(anchor, cell)
+			anchor.position = npc_foot(cell)
+		_talks[cell] = {"line": "", "npc_id": npc_id, "dialog_id": ""}
+		return anchor
+	var created := spawn_field_actor({
+		"x": cell.x,
+		"y": cell.y,
+		"npc_id": npc_id,
+		"visual": visual,
+		"visual_kind": "npc",
+		"scale_h": 56.0,
+	})
+	if created != null:
+		_talks[cell] = {"line": "", "npc_id": npc_id, "dialog_id": ""}
+	return created
+
+
+func register_fixed_battle(cell: Vector2i, monster_id: String) -> void:
+	_battles[cell] = {"id": monster_id, "wild": false}
+
+
+func seal_cells(cells: Array, battle_id: String, clear_cell: Vector2i) -> void:
+	## Remember the original solid flag once, then block every cell.
+	## clear_cell is the one victory flag, even if the player talks to another blocked cell.
+	for c in cells:
+		var cell: Vector2i = c
+		if not _sealed_prev.has(cell):
+			_sealed_prev[cell] = is_solid(cell)
+		set_cell_solid(cell, true)
+		if battle_id != "":
+			_battles[cell] = {"id": battle_id, "wild": false, "clear_cell": clear_cell}
+
+
+func unseal_cells(cells: Array) -> void:
+	for c in cells:
+		var cell: Vector2i = c
+		_battles.erase(cell)
+		if not _sealed_prev.has(cell):
+			continue
+		set_cell_solid(cell, bool(_sealed_prev[cell]))
+		_sealed_prev.erase(cell)
+
+
+func fixed_battle_id(cell: Vector2i) -> String:
+	if not _battles.has(cell):
+		return ""
+	return str(_battles[cell].get("id", ""))
+
+
+func remove_actor_at(cell: Vector2i) -> void:
+	_battles.erase(cell)
+	_talks.erase(cell)
+	set_cell_solid(cell, false)
+	for child in entities.get_children():
+		if child == player:
+			continue
+		if child.has_meta("map_cell") and child.get_meta("map_cell") == cell and not child.is_queued_for_deletion():
+			child.queue_free()
+
+
+func npc_by_id(npc_id: String) -> Node2D:
+	for child in entities.get_children():
+		if child.has_meta("npc_id") and not child.is_queued_for_deletion() and str(child.get_meta("npc_id")) == npc_id:
+			return child as Node2D
+	return null
+
+
+func set_cell_solid(cell: Vector2i, solid: bool) -> void:
+	if cell.y < 0 or cell.x < 0 or cell.y >= _rows or cell.x >= _cols:
+		return
+	if _sparse:
+		if solid:
+			_solid_sparse[cell] = true
+		else:
+			_solid_sparse.erase(cell)
+		return
+	_solid_grid[cell.y][cell.x] = solid
+
+
+func move_npc_cell(anchor: Node2D, next: Vector2i) -> void:
+	if anchor == null or not anchor.has_meta("map_cell"):
+		return
+	var prev: Vector2i = anchor.get_meta("map_cell")
+	if prev != next:
+		set_cell_solid(prev, false)
+		set_cell_solid(next, true)
+		if _talks.has(prev):
+			var talk = _talks[prev]
+			_talks.erase(prev)
+			_talks[next] = talk
+	anchor.set_meta("map_cell", next)
+
+
+func set_npc_hold_still(anchor: Node2D, hold: bool) -> void:
+	if anchor == null:
+		return
+	if hold:
+		anchor.set_meta("npc_hold_still", true)
+	elif anchor.has_meta("npc_hold_still"):
+		anchor.remove_meta("npc_hold_still")
+	var spr := anchor.get_node_or_null("Sprite") as Sprite2D
+	if hold and spr != null:
+		spr.position.y = 0.0
+
+
+func set_npc_facing(anchor: Node2D, facing: String) -> void:
+	## These NPCs only have a standing picture. Keep the direction for a later walk cycle.
+	var face := facing if facing in ["up", "down", "left", "right"] else "down"
+	anchor.set_meta("facing", face)
 
 
 func _spawn_tall_grass() -> void:

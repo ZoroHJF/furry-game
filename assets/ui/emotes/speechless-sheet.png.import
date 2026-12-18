@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yv2yw1q5kvis"
-path="res://.godot/imported/ray.png-22a67462f958a6824d01f22c484b1d9f.ctex"
+uid="uid://csxv348e2h4sa"
+path="res://.godot/imported/speechless-sheet.png-49a21e12356aaa15f99a18973c09fe9d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/portraits/dialog/ray.png"
-dest_files=["res://.godot/imported/ray.png-22a67462f958a6824d01f22c484b1d9f.ctex"]
+source_file="res://assets/ui/emotes/speechless-sheet.png"
+dest_files=["res://.godot/imported/speechless-sheet.png-49a21e12356aaa15f99a18973c09fe9d.ctex"]
 
 [params]
 

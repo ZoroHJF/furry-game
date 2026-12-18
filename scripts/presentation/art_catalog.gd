@@ -18,6 +18,10 @@ const PROP_DIR := "res://assets/props/"
 const UI_DIR := "res://assets/ui/"
 ## Dialogue faces: {id}-{expr}.png. 0 is the default face. Not the bust or walk sheet.
 const DIALOG_PORTRAIT_DIR := "res://assets/portraits/dialog/"
+## Field party HUD faces. 46×46, scaled from dialog {id}_7.png.
+const HUD_AVATAR_DIR := "res://assets/portraits/avatar/"
+## Party cards, save icons, and gear-bar faces. 106×106, scaled from dialog {id}_1.png.
+const CARD_AVATAR_DIR := "res://assets/portraits/avatar/card/"
 
 const _WALK_DIRS := ["down", "up", "right", "left"]
 const _WALK_SUFFIXES := ["", "-1", "", "-3"]
@@ -66,6 +70,7 @@ const _UI_FILES := {
 	"title-leaf2": "title-leaf2.png",
 	"title-leaf3": "title-leaf3.png",
 	"quest-book": "quest-book.png",
+	"menu": "menu.png",
 	"leader-flag": "leader-flag.png",
 }
 
@@ -100,21 +105,44 @@ static func walk_frame_paths(member_id: String) -> Dictionary:
 
 
 static func dialog_portrait_file(actor_id: String, expr: int = 0) -> String:
-	## Existing file for this face, or "". Tries the asked number, then 0.
+	## Existing file for this face, or "". Numbered faces are {id}-{n}.png or {id}_{n}.png.
+	## Default (0) is {id}-0.png, then {id}.png, then the current {id}_1.png.
 	## Party bust fallback stays in the dialog box; this only looks in portraits/dialog.
 	if actor_id == "":
 		return ""
 	var n := expr if expr > 0 else 0
-	var exact := "%s%s-%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
-	if _exists(exact):
-		return exact
-	if n != 0:
-		var base := "%s%s-0.png" % [DIALOG_PORTRAIT_DIR, actor_id]
-		if _exists(base):
-			return base
+	if n > 0:
+		var hyphen := "%s%s-%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
+		if _exists(hyphen):
+			return hyphen
+		var under := "%s%s_%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
+		if _exists(under):
+			return under
+	var zero := "%s%s-0.png" % [DIALOG_PORTRAIT_DIR, actor_id]
+	if _exists(zero):
+		return zero
 	var plain := "%s%s.png" % [DIALOG_PORTRAIT_DIR, actor_id]
 	if _exists(plain):
 		return plain
+	var first := "%s%s_1.png" % [DIALOG_PORTRAIT_DIR, actor_id]
+	if _exists(first):
+		return first
+	return ""
+
+
+static func hud_avatar_path(member_id: String) -> String:
+	## Square face for the top-left field party bar. Empty if this member has none.
+	var path := "%s%s.png" % [HUD_AVATAR_DIR, member_id]
+	if _exists(path):
+		return path
+	return ""
+
+
+static func card_avatar_path(member_id: String) -> String:
+	## Shared face for party cards, save icons, and the gear bar. Empty if missing.
+	var path := "%s%s.png" % [CARD_AVATAR_DIR, member_id]
+	if _exists(path):
+		return path
 	return ""
 
 

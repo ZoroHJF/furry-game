@@ -5,6 +5,7 @@ extends CanvasLayer
 const _Ui = preload("res://scripts/ui/ui_style.gd")
 const _Save = preload("res://scripts/ui/save_system.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
+const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const _ActorVisual = preload("res://scripts/presentation/actor_visual.gd")
 
 enum View { MAIN, ARCHIVE, CONFIRM }
@@ -293,7 +294,7 @@ func _build_confirm() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Game.in_battle or Game.transitioning or Game.dialog_open or Game.quest_ui_open:
+	if Game.in_battle or Game.transitioning or Game.dialog_open or Game.quest_ui_open or Game.cutscene_open:
 		return
 	if Game.title_open and not _from_title:
 		return
@@ -586,10 +587,15 @@ func _paint_faces(card: Dictionary, ids: PackedStringArray) -> void:
 		frame.add_child(inner)
 
 		var tex := TextureRect.new()
-		tex.texture = _ActorVisual.bust_atlas_for(id)
+		var card_path := _Art.card_avatar_path(id)
+		if card_path != "":
+			tex.texture = _Art.load_texture(card_path)
+			tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		else:
+			tex.texture = _ActorVisual.bust_atlas_for(id)
+			tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_SCALE
-		tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		tex.position = Vector2(3, 3)
 		tex.size = Vector2(size - 6, size - 6)
 		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE

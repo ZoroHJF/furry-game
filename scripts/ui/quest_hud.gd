@@ -18,6 +18,7 @@ const EMPTY_TEXT := "暂无目标任务，可前往任务界面设置"
 
 var _root: Control
 var _icon_btn: Button
+var _menu_btn: Button
 var _guide: Panel
 var _guide_label: Label
 var _offer_layer: Control
@@ -79,25 +80,19 @@ func _build() -> void:
 	var icon_x := VIEW_W - MARGIN - ICON
 	var icon_y := VIEW_H / 3.0 - ICON * 0.5
 
-	_icon_btn = Button.new()
-	_icon_btn.name = "QuestIcon"
-	_icon_btn.focus_mode = Control.FOCUS_NONE
-	_icon_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	_icon_btn.position = Vector2(icon_x, icon_y)
-	_icon_btn.size = Vector2(ICON, ICON)
-	_icon_btn.custom_minimum_size = Vector2(ICON, ICON)
-	_icon_btn.clip_contents = true
-	_icon_btn.text = ""
-	_icon_btn.expand_icon = true
-	_icon_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var empty := StyleBoxEmpty.new()
-	_icon_btn.add_theme_stylebox_override("normal", empty)
-	_icon_btn.add_theme_stylebox_override("hover", empty)
-	_icon_btn.add_theme_stylebox_override("pressed", empty)
-	_icon_btn.add_theme_stylebox_override("focus", empty)
-	_icon_btn.add_theme_stylebox_override("disabled", empty)
-	_icon_btn.add_theme_constant_override("icon_max_width", int(ICON))
-	var book := _load_book_tex()
+	_menu_btn = _make_icon_button("MenuIcon", Vector2(icon_x, icon_y - ICON - 8.0))
+	var paw := _load_ui_tex("menu")
+	if paw != null:
+		_menu_btn.icon = paw
+	else:
+		_menu_btn.text = "菜单"
+		_menu_btn.add_theme_font_size_override("font_size", 16)
+		_menu_btn.add_theme_color_override("font_color", Color("e6c36a"))
+	_menu_btn.pressed.connect(_on_menu_pressed)
+	_root.add_child(_menu_btn)
+
+	_icon_btn = _make_icon_button("QuestIcon", Vector2(icon_x, icon_y))
+	var book := _load_ui_tex("quest-book")
 	if book != null:
 		_icon_btn.icon = book
 	else:
@@ -221,8 +216,38 @@ func _refresh_guide() -> void:
 	_guide.size = Vector2(GUIDE_W, minf(text_h, max_h))
 
 
-func _load_book_tex() -> Texture2D:
-	var path := _Art.ui_path("quest-book")
+func _make_icon_button(node_name: String, pos: Vector2) -> Button:
+	var btn := Button.new()
+	btn.name = node_name
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	btn.position = pos
+	btn.size = Vector2(ICON, ICON)
+	btn.custom_minimum_size = Vector2(ICON, ICON)
+	btn.clip_contents = true
+	btn.text = ""
+	btn.expand_icon = true
+	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var empty := StyleBoxEmpty.new()
+	btn.add_theme_stylebox_override("normal", empty)
+	btn.add_theme_stylebox_override("hover", empty)
+	btn.add_theme_stylebox_override("pressed", empty)
+	btn.add_theme_stylebox_override("focus", empty)
+	btn.add_theme_stylebox_override("disabled", empty)
+	btn.add_theme_constant_override("icon_max_width", int(ICON))
+	return btn
+
+
+func _on_menu_pressed() -> void:
+	if Game.input_blocked():
+		return
+	var menu := get_tree().get_first_node_in_group("field_menu")
+	if menu != null and menu.has_method("open_menu"):
+		menu.call("open_menu")
+
+
+func _load_ui_tex(ui_key: String) -> Texture2D:
+	var path := _Art.ui_path(ui_key)
 	var tex: Texture2D = _Art.load_texture(path)
 	if tex != null:
 		return tex
@@ -232,7 +257,7 @@ func _load_book_tex() -> Texture2D:
 		var img := Image.load_from_file(abs_path)
 		if img != null and not img.is_empty():
 			return ImageTexture.create_from_image(img)
-	push_warning("QuestHud: missing or unreadable %s" % path)
+	push_warning("QuestHud: missing or unreadable %s (%s)" % [ui_key, path])
 	return null
 
 
@@ -243,6 +268,7 @@ func _update_visibility() -> void:
 		_offer_layer.visible = true
 		## Keep icon/guide under the dim if wanted; hide guide chrome during offer.
 		_icon_btn.visible = false
+		_menu_btn.visible = false
 		_guide.visible = false
 		return
 	var show := (
@@ -256,5 +282,6 @@ func _update_visibility() -> void:
 	visible = show
 	_root.visible = show
 	_icon_btn.visible = show
+	_menu_btn.visible = show
 	_guide.visible = show
 	_offer_layer.visible = false

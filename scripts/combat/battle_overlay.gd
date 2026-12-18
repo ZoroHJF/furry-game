@@ -15,6 +15,7 @@ const _BattleAiContext = preload("res://scripts/combat/battle_ai_context.gd")
 const _BattleStatus = preload("res://scripts/combat/battle_status.gd")
 
 const SCENE_H := 500
+const LOG_HOLD := 1.0
 const CARD_AREA_W := 760.0
 const CARD_SLOTS := 4
 const CARD_GAP := 8.0
@@ -76,7 +77,7 @@ func _build_ui() -> void:
 	_dim = ColorRect.new()
 	_dim.color = Color(0.03, 0.024, 0.016, 0.82)
 	_dim.position = Vector2.ZERO
-	_dim.size = Vector2(1280, SCENE_H)
+	_dim.size = Vector2(1280, 720)
 	_root.add_child(_dim)
 
 	_stage = Node2D.new()
@@ -92,7 +93,7 @@ func _build_ui() -> void:
 	_stage.add_child(_hit_label)
 
 	_log_panel = Panel.new()
-	_log_panel.position = Vector2(24, 16)
+	_log_panel.position = Vector2(24, 446)
 	_log_panel.size = Vector2(720, 40)
 	_log_panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.1, 0.07, 0.05, 0.78)))
 	_root.add_child(_log_panel)
@@ -620,7 +621,7 @@ func _run_skip_ally_turn() -> void:
 	_set_commands_enabled(false)
 	var sheet: Dictionary = Game.combat_sheet(_active)
 	_log_label.text = "%s无法行动！" % str(sheet.get("name", _active))
-	await _pause(0.45)
+	await _pause(LOG_HOLD)
 	await _finish_player_action()
 
 
@@ -1082,7 +1083,7 @@ func _on_flee() -> void:
 	var name := str(actor.get("name", _active))
 	if flee.blocked:
 		_log_label.text = "无法逃跑。"
-		await _pause(0.6)
+		await _pause(LOG_HOLD)
 		_busy = false
 		_set_commands_enabled(true)
 		_show_command_or_acted()
@@ -1091,7 +1092,7 @@ func _on_flee() -> void:
 	_acted[_active] = true
 	if randf() * 100.0 >= float(flee.chance):
 		_log_label.text = "%s没能逃走。" % name
-		await _pause(0.7)
+		await _pause(LOG_HOLD)
 		## Same contract as _finish_player_action: spent action → tick statuses once.
 		_BattleStatus.tick(_BattleStatus.ally_key(_active))
 		if _all_living_acted():
@@ -1104,7 +1105,7 @@ func _on_flee() -> void:
 			_refresh()
 		return
 	_log_label.text = "%s逃走了。" % name
-	await _pause(0.8)
+	await _pause(LOG_HOLD)
 	_set_commands_enabled(true)
 	_close_battle()
 
@@ -1225,7 +1226,7 @@ func _run_player_strike(
 	else:
 		_log_label.text = "没有命中。"
 	_refresh()
-	await _pause(0.35)
+	await _pause(LOG_HOLD)
 	if Game.living_battle_enemies().is_empty():
 		await _victory()
 		return
@@ -1277,7 +1278,7 @@ func _enemy_turn() -> void:
 		var foe_k := _BattleStatus.foe_key(uid)
 		if _BattleStatus.has_skip(foe_k):
 			_log_label.text = "%s无法行动！" % dname
-			await _pause(0.4)
+			await _pause(LOG_HOLD)
 			_BattleStatus.tick(foe_k)
 			continue
 		var acts := maxi(1, int(foe.get("acts", 1)))
@@ -1290,7 +1291,7 @@ func _enemy_turn() -> void:
 				return
 			await _enemy_one_action(live, dname)
 			_refresh()
-			await _pause(0.35)
+			await _pause(LOG_HOLD)
 		## One duration tick per foe turn package (not per multi-act).
 		_BattleStatus.tick(foe_k)
 	if Game.battle_living_ids().is_empty():
@@ -1339,7 +1340,7 @@ func _enemy_basic_attack(foe: Dictionary, dname: String, target_id: String = "")
 	var sheet: Dictionary = Game.combat_sheet(target_id)
 	var pool: Dictionary = Game.member(target_id)
 	_log_label.text = "%s发动了攻击！" % dname
-	await _pause(0.25)
+	await _pause(LOG_HOLD)
 	var caster: Sprite2D = _enemy_sprite(str(foe.get("uid", "")))
 	await _fx.attack_lunge(caster)
 	var foe_k := _BattleStatus.foe_key(str(foe.get("uid", "")))
@@ -1388,7 +1389,7 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String, target_i
 			heal_foe = foe
 		var heal_name := str(heal_foe.get("name", heal_uid))
 		_log_label.text = "%s使出了%s！" % [dname, str(sk.get("name", skill_id))]
-		await _pause(0.2)
+		await _pause(LOG_HOLD)
 		var impact := _enemy_impact(heal_uid)
 		var heal_spr: Sprite2D = _enemy_sprite(heal_uid)
 		await _fx.play_skill_fx(anim if anim != "" else "bandage", {
@@ -1428,7 +1429,7 @@ func _enemy_use_skill(foe: Dictionary, dname: String, skill_id: String, target_i
 	var sheet: Dictionary = Game.combat_sheet(target_id)
 	var pool: Dictionary = Game.member(target_id)
 	_log_label.text = "%s使出了%s！" % [dname, str(sk.get("name", skill_id))]
-	await _pause(0.2)
+	await _pause(LOG_HOLD)
 	var hit_at := _ally_impact(target_id)
 	var ally_spr: Sprite2D = _hero_sprites[target_id] if _hero_sprites.has(target_id) else null
 	if anim != "":
@@ -1511,7 +1512,7 @@ func _victory() -> void:
 		Game.clear_minotaur()
 	Game.notify_battle_won(str(Game.battle_monster_id))
 	_log_label.text = "击败了%s！" % _encounter_lead_name()
-	await _pause(0.8)
+	await _pause(LOG_HOLD)
 	var drop_note := "、".join(PackedStringArray(drop_notes)) if drop_notes.size() > 0 else ""
 	if drop_note != "":
 		_log_label.text = "获得 %d 金币、%d 点经验和%s。" % [total_gold, total_exp, drop_note]
@@ -1528,7 +1529,7 @@ func _defeat() -> void:
 	var lost := before - Game.gold
 	Game.notify_battle_lost(str(Game.battle_monster_id))
 	_log_label.text = "你被%s击倒了。" % _encounter_lead_name()
-	await _pause(0.8)
+	await _pause(LOG_HOLD)
 	_log_label.text = "金币失去一半（-%d）。你在南城门内醒来。" % lost
 	await _pause(1.0)
 	_busy = false

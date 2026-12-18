@@ -8,6 +8,8 @@
 
 ## 已完成
 
+- 2026-12-18 装备界面左侧下方的角色小图标改用同一张 `assets/portraits/avatar/card/{id}.png`（表情 `_1`，106×106）。格子里显示约 58×58，由界面缩小，没有另做一套图。
+- 2026-12-18 界面小头像和表情的对应：主界面左上角角色栏用 `assets/portraits/avatar/{id}.png`（46×46，表情 `_7`）。小队左边角色卡、小队技能页头像、存档栏小图标、装备底栏共用 `assets/portraits/avatar/card/{id}.png`（106×106，表情 `_1`）。现有 `zoro`、`ray`、`shadow`。战斗卡、商店图标和对话原图未改。细则在 `docs/STYLE_GUIDE.md`「界面小头像和表情号」。
 - 2026-12-17 图片切分改走本地命令 `tools/imgcut/imgcut.ps1`（System.Drawing）。`split` / `crop` / `scale` / `convert` / `sheet` 只打印数量、尺寸和目录。相同输入和参数会跳过，记在输出目录的 `.imgcut-cache.txt`。
 - 2026-12-17 从 `imagine\角色原图\1.png` 切出 6 个角色。地图图是 64×64，脚在画布底边，按从左到右、从上到下编号，放在 `assets/characters/npc/1.png`–`6.png`。对话框半身是正方形，放在 `assets/portraits/dialog/1.png`–`6.png`。还没改名，也没挂到地图上。对话代码要的文件名是 `{id}-0.png`。
 - 2026-12-17 `assets/characters/` 拆成三层，文件名不变。行走帧、bust、battle 进 `heroes/`；站立 NPC 进 `npc/`；怪物立绘进 `monsters/`。`ArtCatalog` 按这三层取图。旧进度里的平铺路径是当时的位置。

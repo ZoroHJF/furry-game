@@ -120,6 +120,9 @@ func _physics_process(delta: float) -> void:
 			Game.block_interact_hold = false
 		if Game.menu_open or Game.in_battle or swallow:
 			return
+		## Z still advances a cutscene line. It must not talk or enter a door behind the camera.
+		if Game.cutscene_open and not Game.dialog_open:
+			return
 		if world and world.has_method("try_interact"):
 			world.try_interact(cell, facing)
 		return

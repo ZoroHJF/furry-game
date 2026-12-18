@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://y82ud8s4gcid"
-path="res://.godot/imported/zoro.png-6cde96b4c94300c5262e2d28735a3d44.ctex"
+uid="uid://do4s1075ksfvm"
+path="res://.godot/imported/speechless-03.png-c65bfa810078f4d1f2500157c55e80bb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/portraits/dialog/zoro.png"
-dest_files=["res://.godot/imported/zoro.png-6cde96b4c94300c5262e2d28735a3d44.ctex"]
+source_file="res://assets/ui/emotes/speechless-03.png"
+dest_files=["res://.godot/imported/speechless-03.png-c65bfa810078f4d1f2500157c55e80bb.ctex"]
 
 [params]
 
