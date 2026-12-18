@@ -68,10 +68,10 @@ func _run() -> void:
 		lines.append("icon size=%.0fx%.0f tex=%s" % [icon.size.x, icon.size.y, icon.icon.get_class()])
 
 	## Open quest UI via Game API.
-	g.start_quest("q_demo_welcome")
+	g.start_quest("q_sudden_mission")
 	## Auto-pin on start; ensure tracked.
-	if not g.tracked_quests.has("q_demo_welcome"):
-		if not g.track_quest("q_demo_welcome"):
+	if not g.tracked_quests.has("q_sudden_mission"):
+		if not g.track_quest("q_sudden_mission"):
 			ok = false
 			lines.append("FAIL track")
 	g.open_quest_screen()
@@ -94,19 +94,19 @@ func _run() -> void:
 	if lines2.is_empty():
 		ok = false
 		lines.append("FAIL tracker lines after pin")
-	elif not ("\n".join(lines2)).contains("(3/4)"):
+	elif not ("\n".join(lines2)).contains("(0/1)"):
 		ok = false
-		lines.append("FAIL tracker missing (3/4)")
+		lines.append("FAIL tracker missing (0/1)")
 	else:
 		lines.append("tracker='%s'" % lines2[0].replace("\n", " / "))
 
 	## Rewards exported
-	var rewards: Dictionary = load("res://scripts/data/game_data.gd").quest_rewards("q_demo_welcome")
-	if int(rewards.get("gold", 0)) != 50 or int(rewards.get("exp", 0)) != 20:
+	var rewards: Dictionary = load("res://scripts/data/game_data.gd").quest_rewards("q_sudden_mission")
+	if int(rewards.get("gold", 0)) != 100 or int(rewards.get("exp", 0)) != 20:
 		ok = false
 		lines.append("FAIL rewards gold/exp %s" % str(rewards))
 	else:
-		lines.append("rewards gold=50 exp=20 ok")
+		lines.append("rewards gold=100 exp=20 ok")
 
 	g.close_quest_screen()
 	await process_frame
@@ -121,21 +121,20 @@ func _run() -> void:
 		lines.append("FAIL quest inside menu_screens")
 	lines.append("menu_screens separate ok")
 
-	## Abandon from API (screen button uses same) → status back to none.
+	## Main quest cannot be abandoned. The screen button uses the same API.
 	g.open_quest_screen()
-	if not g.abandon_quest("q_demo_welcome"):
+	if g.abandon_quest("q_sudden_mission"):
 		ok = false
-		lines.append("FAIL abandon")
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_NONE:
+		lines.append("FAIL main quest should not abandon")
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_ACTIVE:
 		ok = false
-		lines.append("FAIL abandon should clear to none, got %s" % _Quest.quest_status("q_demo_welcome"))
-	if not g.tracked_quests.is_empty():
+		lines.append("FAIL abandon should leave active, got %s" % _Quest.quest_status("q_sudden_mission"))
+	if g.tracked_quests.is_empty():
 		ok = false
-		lines.append("FAIL untrack on abandon")
+		lines.append("FAIL untrack on refused abandon")
 	g.close_quest_screen()
 
 	## input_blocked while open
-	g.start_quest("q_demo_welcome")
 	g.open_quest_screen()
 	if not g.input_blocked():
 		ok = false

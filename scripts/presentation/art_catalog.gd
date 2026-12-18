@@ -16,7 +16,7 @@ const FX_DIR := "res://assets/fx/"
 const BUILDING_DIR := "res://assets/buildings/"
 const PROP_DIR := "res://assets/props/"
 const UI_DIR := "res://assets/ui/"
-## Dialogue faces: {id}-{expr}.png. 0 is the default face. Not the bust or walk sheet.
+## Dialogue faces: {id}_{expr}.png. 0 is {id}_0.png. Old {id}-{expr}.png is only a fallback.
 const DIALOG_PORTRAIT_DIR := "res://assets/portraits/dialog/"
 ## Field party HUD faces. 46×46, scaled from dialog {id}_7.png.
 const HUD_AVATAR_DIR := "res://assets/portraits/avatar/"
@@ -105,22 +105,34 @@ static func walk_frame_paths(member_id: String) -> Dictionary:
 
 
 static func dialog_portrait_file(actor_id: String, expr: int = 0) -> String:
-	## Existing file for this face, or "". Numbered faces are {id}-{n}.png or {id}_{n}.png.
-	## Default (0) is {id}-0.png, then {id}.png, then the current {id}_1.png.
+	## Existing file for this face, or "". Numbered faces prefer {id}_{n}.png, then old {id}-{n}.png.
+	## Default (0) is {id}_0.png, then {id}-0.png, then {id}.png, then {id}_1.png.
+	## A missing number uses that same default chain.
 	## Party bust fallback stays in the dialog box; this only looks in portraits/dialog.
 	if actor_id == "":
 		return ""
 	var n := expr if expr > 0 else 0
-	if n > 0:
-		var hyphen := "%s%s-%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
-		if _exists(hyphen):
-			return hyphen
-		var under := "%s%s_%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
-		if _exists(under):
-			return under
-	var zero := "%s%s-0.png" % [DIALOG_PORTRAIT_DIR, actor_id]
-	if _exists(zero):
-		return zero
+	var numbered := _portrait_numbered(actor_id, n)
+	if numbered != "":
+		return numbered
+	if n != 0:
+		var zero := _portrait_numbered(actor_id, 0)
+		if zero != "":
+			return zero
+	return _portrait_plain_or_first(actor_id)
+
+
+static func _portrait_numbered(actor_id: String, n: int) -> String:
+	var under := "%s%s_%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
+	if _exists(under):
+		return under
+	var hyphen := "%s%s-%d.png" % [DIALOG_PORTRAIT_DIR, actor_id, n]
+	if _exists(hyphen):
+		return hyphen
+	return ""
+
+
+static func _portrait_plain_or_first(actor_id: String) -> String:
 	var plain := "%s%s.png" % [DIALOG_PORTRAIT_DIR, actor_id]
 	if _exists(plain):
 		return plain

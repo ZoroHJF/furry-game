@@ -28,6 +28,7 @@ static func start(dialog_id: String) -> bool:
 	if node.is_empty():
 		push_warning("DialogRuntime.start unknown id: %s" % dialog_id)
 		return false
+	_game().prepare_dialog_cast(_cast_speakers(dialog_id))
 	_show_node(dialog_id)
 	return true
 
@@ -92,6 +93,36 @@ static func select_choice(index: int) -> void:
 static func finish() -> void:
 	## Close current story dialog and fire end hooks for the leaf node.
 	_game().close_dialog()
+
+
+static func _cast_speakers(root_id: String) -> Array:
+	## Every speaker this conversation can reach, including choice jumps.
+	var out: Array = []
+	var seen: Dictionary = {}
+	var stack: Array = [root_id]
+	var guard := 0
+	while not stack.is_empty() and guard < 200:
+		guard += 1
+		var id := str(stack.pop_back())
+		if id == "" or seen.has(id):
+			continue
+		seen[id] = true
+		var node: Dictionary = _GameData.dialog_by_id(id)
+		if node.is_empty():
+			continue
+		var speaker := str(node.get("speaker", ""))
+		if speaker != "" and not out.has(speaker):
+			out.append(speaker)
+		var nxt := str(node.get("next", ""))
+		if nxt != "":
+			stack.append(nxt)
+		for row in _GameData.choices_of_dialog(id):
+			if typeof(row) != TYPE_DICTIONARY:
+				continue
+			var jump := str(row.get("jump", ""))
+			if jump != "":
+				stack.append(jump)
+	return out
 
 
 static func _show_node(dialog_id: String) -> void:

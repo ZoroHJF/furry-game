@@ -7,6 +7,7 @@ const _Ui = preload("res://scripts/ui/ui_style.gd")
 const _Quest = preload("res://scripts/story/quest_runtime.gd")
 const _Nav = preload("res://scripts/ui/ui_nav.gd")
 const _Art = preload("res://scripts/presentation/art_catalog.gd")
+const _GameData = preload("res://scripts/data/game_data.gd")
 
 const VIEW_W := 1280.0
 const VIEW_H := 720.0
@@ -24,6 +25,13 @@ var _guide_label: Label
 var _offer_layer: Control
 var _offer_body: Label
 var _offer_nav := _Nav.new()
+var _claim_layer: Control
+var _claim_body: Label
+var _claim_nav := _Nav.new()
+var _gain_layer: Control
+var _gain_body: Label
+var _gain_icon: TextureRect
+var _gain_nav := _Nav.new()
 
 
 func _ready() -> void:
@@ -35,6 +43,8 @@ func _ready() -> void:
 	add_child(_root)
 	_build()
 	_build_offer()
+	_build_claim()
+	_build_gain()
 	Game.quest_changed.connect(_refresh_guide)
 	Game.quest_ui_opened.connect(_update_visibility)
 	Game.quest_ui_closed.connect(_update_visibility)
@@ -48,6 +58,10 @@ func _ready() -> void:
 	Game.title_closed.connect(func(): _update_visibility())
 	Game.quest_offer_requested.connect(_on_offer_requested)
 	Game.quest_offer_closed.connect(_on_offer_closed)
+	Game.quest_claim_requested.connect(_on_claim_requested)
+	Game.quest_claim_closed.connect(_on_claim_closed)
+	Game.item_gain_requested.connect(_on_gain_requested)
+	Game.item_gain_closed.connect(_on_gain_closed)
 	_refresh_guide()
 	_update_visibility()
 
@@ -57,6 +71,18 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Game.item_gain_open:
+		if _Nav.pressed_accept(event) or _Nav.pressed_back(event):
+			Game.close_item_gain()
+			get_viewport().set_input_as_handled()
+		return
+	if Game.quest_claim_open:
+		if _Nav.pressed_accept(event):
+			_claim_nav.activate()
+			get_viewport().set_input_as_handled()
+		elif _Nav.pressed_back(event):
+			get_viewport().set_input_as_handled()
+		return
 	if not Game.quest_offer_open:
 		return
 	if _Nav.pressed_back(event):
@@ -182,6 +208,97 @@ func _build_offer() -> void:
 	_offer_nav.add(yes, func(): Game.confirm_quest_offer())
 
 
+func _build_claim() -> void:
+	_claim_layer = Control.new()
+	_claim_layer.name = "QuestClaim"
+	_claim_layer.visible = false
+	_claim_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_claim_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_claim_layer)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.55)
+	_claim_layer.add_child(dim)
+
+	var box := Panel.new()
+	box.position = Vector2(400, 210)
+	box.size = Vector2(480, 280)
+	box.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.68), Color("e6c36a")))
+	_claim_layer.add_child(box)
+
+	var title := Label.new()
+	title.text = "任务完成"
+	title.position = Vector2(24, 20)
+	_Ui.apply_label(title, 22, Color("e6c36a"))
+	box.add_child(title)
+
+	_claim_body = Label.new()
+	_claim_body.position = Vector2(24, 64)
+	_claim_body.size = Vector2(432, 130)
+	_claim_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_Ui.apply_label(_claim_body, 18, Color(0.92, 0.86, 0.72))
+	box.add_child(_claim_body)
+
+	var take := Button.new()
+	take.text = "领取奖励"
+	take.position = Vector2(150, 210)
+	take.size = Vector2(180, 44)
+	take.focus_mode = Control.FOCUS_NONE
+	_Ui.apply_button(take)
+	take.pressed.connect(func(): Game.claim_quest_reward())
+	box.add_child(take)
+	_claim_nav.wrap = false
+	_claim_nav.add(take, func(): Game.claim_quest_reward())
+
+
+func _build_gain() -> void:
+	_gain_layer = Control.new()
+	_gain_layer.name = "ItemGain"
+	_gain_layer.visible = false
+	_gain_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gain_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_gain_layer)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.02, 0.015, 0.55)
+	_gain_layer.add_child(dim)
+
+	var box := Panel.new()
+	box.position = Vector2(400, 220)
+	box.size = Vector2(480, 240)
+	box.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.68), Color("e6c36a")))
+	_gain_layer.add_child(box)
+
+	_gain_icon = TextureRect.new()
+	_gain_icon.position = Vector2(208, 24)
+	_gain_icon.size = Vector2(64, 64)
+	_gain_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_gain_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_gain_icon.visible = false
+	box.add_child(_gain_icon)
+
+	_gain_body = Label.new()
+	_gain_body.position = Vector2(24, 100)
+	_gain_body.size = Vector2(432, 60)
+	_gain_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gain_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_Ui.apply_label(_gain_body, 20, Color(0.92, 0.86, 0.72))
+	box.add_child(_gain_body)
+
+	var ok := Button.new()
+	ok.text = "确认"
+	ok.position = Vector2(150, 172)
+	ok.size = Vector2(180, 44)
+	ok.focus_mode = Control.FOCUS_NONE
+	_Ui.apply_button(ok)
+	ok.pressed.connect(func(): Game.close_item_gain())
+	box.add_child(ok)
+	_gain_nav.wrap = false
+	_gain_nav.add(ok, func(): Game.close_item_gain())
+
+
 func _on_offer_requested(_quest_id: String, quest_name: String) -> void:
 	_offer_body.text = "是否接取任务【%s】" % quest_name
 	_offer_layer.visible = true
@@ -194,6 +311,38 @@ func _on_offer_requested(_quest_id: String, quest_name: String) -> void:
 
 func _on_offer_closed() -> void:
 	_offer_layer.visible = false
+	_update_visibility()
+
+
+func _on_claim_requested(_quest_id: String, body: String) -> void:
+	_claim_body.text = body
+	_claim_layer.visible = true
+	_claim_nav.set_cursor(0)
+	visible = true
+	_root.visible = true
+
+
+func _on_claim_closed() -> void:
+	_claim_layer.visible = false
+	_update_visibility()
+
+
+func _on_gain_requested(item_id: String, item_name: String) -> void:
+	_gain_body.text = "获得道具：%s" % item_name
+	var path := _GameData.icon_path(item_id)
+	var tex: Texture2D = null
+	if path != "":
+		tex = _Art.load_texture(path)
+	_gain_icon.texture = tex
+	_gain_icon.visible = tex != null
+	_gain_layer.visible = true
+	_gain_nav.set_cursor(0)
+	visible = true
+	_root.visible = true
+
+
+func _on_gain_closed() -> void:
+	_gain_layer.visible = false
 	_update_visibility()
 
 
@@ -262,11 +411,12 @@ func _load_ui_tex(ui_key: String) -> Texture2D:
 
 
 func _update_visibility() -> void:
-	if Game.quest_offer_open:
+	if Game.item_gain_open or Game.quest_claim_open or Game.quest_offer_open:
 		visible = true
 		_root.visible = true
-		_offer_layer.visible = true
-		## Keep icon/guide under the dim if wanted; hide guide chrome during offer.
+		_offer_layer.visible = Game.quest_offer_open
+		_claim_layer.visible = Game.quest_claim_open
+		_gain_layer.visible = Game.item_gain_open
 		_icon_btn.visible = false
 		_menu_btn.visible = false
 		_guide.visible = false
@@ -285,3 +435,5 @@ func _update_visibility() -> void:
 	_menu_btn.visible = show
 	_guide.visible = show
 	_offer_layer.visible = false
+	_claim_layer.visible = false
+	_gain_layer.visible = false

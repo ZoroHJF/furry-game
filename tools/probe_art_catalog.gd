@@ -106,9 +106,17 @@ func _run() -> void:
 	if not zoro_face.ends_with("zoro_3.png"):
 		push_error("zoro expr 3 should be zoro_3.png, got %s" % zoro_face)
 		ok = false
+	var zoro_loss: String = str(art.dialog_portrait_file("zoro", 9))
+	if not zoro_loss.ends_with("zoro_9.png"):
+		push_error("zoro expr 9 should be zoro_9.png, got %s" % zoro_loss)
+		ok = false
 	var tiger_face: String = str(art.dialog_portrait_file("town_tiger", 0))
 	if not tiger_face.ends_with("town_tiger.png"):
 		push_error("town_tiger default should stay town_tiger.png, got %s" % tiger_face)
+		ok = false
+	var tiger_missing: String = str(art.dialog_portrait_file("town_tiger", 2))
+	if not tiger_missing.ends_with("town_tiger.png"):
+		push_error("town_tiger missing expr should stay town_tiger.png, got %s" % tiger_missing)
 		ok = false
 	if art.dialog_portrait_file("", 0) != "":
 		push_error("blank dialog portrait id should be empty")

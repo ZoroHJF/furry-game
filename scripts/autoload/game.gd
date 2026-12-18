@@ -22,12 +22,19 @@ var pending_spawn: Vector2i = Vector2i(34, 44)
 var pending_facing: String = "down"
 var return_spot: Vector2i = Vector2i(34, 44)
 var dialog_open: bool = false
-## Who is talking. expr 0 is the default face. The portrait side alternates:
-## the first speaker of a conversation is on the left, and each speaker change flips.
+## Who is talking. expr 0 is the default face.
+## A conversation with both the protagonist and an NPC keeps the protagonist on
+## the left and every NPC on the right. Protagonist-only or NPC-only talks
+## alternate when the speaker changes. One speaker stays on the left.
 var dialog_speaker: String = ""
 var dialog_expr: int = 0
 var dialog_face_left: bool = true
 var dialog_last_speaker: String = ""
+var _dialog_seen_hero: bool = false
+var _dialog_seen_npc: bool = false
+var _dialog_seen_speakers: Array = []
+## True after prepare_dialog_cast, until the first line of that conversation.
+var _dialog_cast_ready: bool = false
 ## Empty map means a wipe still returns to town (34, 33). A church imprint fills these.
 var respawn_map: String = ""
 var respawn_cell: Vector2i = Vector2i(-1, -1)
@@ -37,14 +44,20 @@ var menu_open: bool = false
 var title_open: bool = true
 var quest_ui_open: bool = false ## Full quest screen; blocks field like menu_open.
 var quest_offer_open: bool = false ## Accept-confirm popup; blocks field input.
+var quest_claim_open: bool = false ## Finished-quest claim. Rewards wait for this button.
+var item_gain_open: bool = false ## "You received an item" notice.
 ## True while a cutscene owns the field. Cleared when the cutscene ends or is cancelled.
 var cutscene_open: bool = false
 var cutscene_token: int = 0
 var opening_house_pending: bool = false
 var opening_gate_pending: bool = false
+var opening_loss_pending: bool = false
+var opening_king_pending: bool = false
 var block_interact_hold: bool = false ## Confirm used this Z. Ignore it until the key is released.
 var pending_quest_offer_id: String = ""
 var pending_quest_offer_dialog: String = ""
+var pending_quest_claim_id: String = ""
+var pending_item_gain_id: String = ""
 var minotaur_alive: bool = true ## Legacy save flag for east 50,59; prefer cleared_fixed.
 var cleared_fixed: Dictionary = {} ## "map:x,y" -> true
 var party: Dictionary = {}
@@ -97,6 +110,10 @@ signal quest_ui_opened
 signal quest_ui_closed
 signal quest_offer_requested(quest_id: String, quest_name: String)
 signal quest_offer_closed
+signal quest_claim_requested(quest_id: String, body: String)
+signal quest_claim_closed
+signal item_gain_requested(item_id: String, item_name: String)
+signal item_gain_closed
 
 
 func _story_script():
@@ -203,6 +220,8 @@ func input_blocked() -> bool:
 		or title_open
 		or quest_ui_open
 		or quest_offer_open
+		or quest_claim_open
+		or item_gain_open
 		or cutscene_open
 	)
 
@@ -251,6 +270,8 @@ func _cancel_cutscene() -> void:
 	cutscene_open = false
 	opening_house_pending = false
 	opening_gate_pending = false
+	opening_loss_pending = false
+	opening_king_pending = false
 	if not is_inside_tree():
 		return
 	var mgr := get_tree().get_first_node_in_group("cutscene_manager")
@@ -269,10 +290,17 @@ func reset_new_game() -> void:
 	battle_fixed_cell = Vector2i(-1, -1)
 	respawn_map = ""
 	respawn_cell = Vector2i(-1, -1)
-	dialog_last_speaker = ""
-	dialog_face_left = true
+	_reset_dialog_sides()
 	active_dialog_id = ""
 	dialog_choice_cursor = 0
+	if quest_claim_open:
+		quest_claim_open = false
+		pending_quest_claim_id = ""
+		quest_claim_closed.emit()
+	if item_gain_open:
+		item_gain_open = false
+		pending_item_gain_id = ""
+		item_gain_closed.emit()
 	story_event_depth = 0
 	suppress_story_triggers = false
 	_clear_quest_offer_state()
@@ -308,9 +336,8 @@ func offer_quest(quest_id: String, followup_dialog: String = "") -> void:
 	## Show confirm UI; on yes → start_quest + optional dialog.
 	if quest_offer_open or quest_id == "":
 		return
-	if _quest_script().quest_status(quest_id) == "active":
-		return
-	if _quest_script().quest_status(quest_id) == "completed":
+	var offer_st: String = _quest_script().quest_status(quest_id)
+	if offer_st == "active" or offer_st == "claimable" or offer_st == "completed":
 		return
 	var def: Dictionary = _GameData.quest_by_id(quest_id)
 	if def.is_empty():
@@ -336,6 +363,86 @@ func confirm_quest_offer() -> void:
 		start_quest(qid)
 		if dlg != "":
 			begin_story_dialog(dlg)
+
+
+func present_quest_claim(quest_id: String) -> void:
+	## Every finished quest stops here. Rewards are granted only in claim_quest_reward.
+	if quest_claim_open or quest_id == "":
+		return
+	if _quest_script().quest_status(quest_id) != "claimable":
+		return
+	var def: Dictionary = _GameData.quest_by_id(quest_id)
+	var qname := _GameData.quest_text(str(def.get("name_key", "")))
+	if qname == "":
+		qname = quest_id
+	var rewards: Dictionary = _GameData.quest_rewards(quest_id)
+	var lines := PackedStringArray()
+	lines.append("【%s】" % qname)
+	var gold_n: int = int(rewards.get("gold", 0))
+	var exp_n: int = int(rewards.get("exp", 0))
+	if gold_n > 0:
+		lines.append("金币×%d" % gold_n)
+	if exp_n > 0:
+		lines.append("经验×%d" % exp_n)
+	var any_item := false
+	for it in rewards.get("items", []):
+		if typeof(it) != TYPE_DICTIONARY:
+			continue
+		var iid := str(it.get("id", ""))
+		var cnt: int = int(it.get("count", 1))
+		if iid == "" or cnt <= 0:
+			continue
+		any_item = true
+		var iname := str(_GameData.item_by_id(iid).get("name", iid))
+		lines.append("%s×%d" % [iname, cnt])
+	if gold_n <= 0 and exp_n <= 0 and not any_item:
+		lines.append("没有奖励")
+	pending_quest_claim_id = quest_id
+	quest_claim_open = true
+	quest_claim_requested.emit(quest_id, "\n".join(lines))
+
+
+func claim_quest_reward() -> void:
+	if not quest_claim_open:
+		return
+	block_interact_until_release()
+	var qid := pending_quest_claim_id
+	pending_quest_claim_id = ""
+	quest_claim_open = false
+	quest_claim_closed.emit()
+	if qid != "":
+		_quest_script().claim_quest(qid)
+
+
+func show_item_gain(item_id: String) -> void:
+	if item_id == "":
+		return
+	var iname := str(_GameData.item_by_id(item_id).get("name", item_id))
+	pending_item_gain_id = item_id
+	item_gain_open = true
+	item_gain_requested.emit(item_id, iname)
+
+
+func close_item_gain() -> void:
+	if not item_gain_open:
+		return
+	block_interact_until_release()
+	pending_item_gain_id = ""
+	item_gain_open = false
+	item_gain_closed.emit()
+
+
+func church_story_dialog() -> String:
+	## Church menu 「对话」. Empty means the old one-line chat.
+	## "__claim__" means the finished quest is still waiting for its reward button.
+	var sudden: String = _quest_script().quest_status("q_sudden_mission")
+	if sudden == "active":
+		return "king_church_01"
+	if sudden == "claimable":
+		return "__claim__"
+	if sudden == "completed" and _quest_script().quest_status("q_border_survey") == "none":
+		return "king_bishop_01"
+	return ""
 
 
 func cancel_quest_offer() -> void:
@@ -909,6 +1016,11 @@ func _goto_map_async(id: String, spawn: Vector2i, facing: String) -> void:
 	elif opening_house_pending:
 		opening_house_pending = false
 		_cutscene_call("play_house_intro")
+	elif opening_loss_pending:
+		opening_loss_pending = false
+		_cutscene_call("play_loss_talk")
+	if opening_king_pending:
+		maybe_play_king_entrance()
 
 
 func _fade(alpha: float) -> void:
@@ -935,6 +1047,24 @@ func leave_room() -> void:
 	goto_map("town", return_spot, "down")
 
 
+func maybe_play_king_entrance() -> void:
+	## After the town gate snake falls. The battle screen calls this once the field is back.
+	if not opening_king_pending:
+		return
+	if in_battle or transitioning or map_id != "town" or cutscene_open:
+		return
+	opening_king_pending = false
+	_cutscene_call("play_king_entrance")
+
+
+func town_east_locked() -> bool:
+	## After the king asks for the player, the east gate stays shut until the main quest is accepted.
+	if get_flag("opening_king_scene") != 1:
+		return false
+	var st: String = _quest_script().quest_status("q_sudden_mission")
+	return st != "active" and st != "claimable" and st != "completed"
+
+
 func _cutscene_call(method: String) -> void:
 	var mgr := get_tree().get_first_node_in_group("cutscene_manager")
 	if mgr != null and mgr.has_method(method):
@@ -945,16 +1075,61 @@ func _cutscene_call(method: String) -> void:
 		push_warning("Cutscene manager missing for %s" % method)
 
 
+func _is_protagonist_speaker(speaker: String) -> bool:
+	## "party" is the deployed leader. Named roster ids sit on the same side.
+	return speaker == "party" or speaker in roster_ids()
+
+
+func _reset_dialog_sides() -> void:
+	dialog_last_speaker = ""
+	dialog_face_left = true
+	_dialog_seen_hero = false
+	_dialog_seen_npc = false
+	_dialog_seen_speakers.clear()
+	_dialog_cast_ready = false
+
+
+func prepare_dialog_cast(speakers: Array) -> void:
+	## Call before the first line when the lines are not linked by「下一节点」.
+	## Story chains do this themselves from the dialog tree.
+	_reset_dialog_sides()
+	for raw in speakers:
+		_remember_dialog_speaker(str(raw))
+	_dialog_seen_speakers.clear()
+	_dialog_cast_ready = true
+
+
+func _remember_dialog_speaker(speaker: String) -> void:
+	if speaker == "":
+		return
+	if _is_protagonist_speaker(speaker):
+		_dialog_seen_hero = true
+	else:
+		_dialog_seen_npc = true
+	if not _dialog_seen_speakers.has(speaker):
+		_dialog_seen_speakers.append(speaker)
+
+
 func note_dialog_speaker(speaker: String) -> void:
-	## A closed box outside a cutscene is a new conversation, so the first face is on the left.
-	if not dialog_open and not cutscene_open:
-		dialog_last_speaker = ""
-	if dialog_last_speaker == "":
+	## A closed box outside a cutscene is a new conversation.
+	## prepare_dialog_cast already classified that conversation, so keep it.
+	var continuing := dialog_open or cutscene_open
+	if not continuing and not _dialog_cast_ready:
+		_reset_dialog_sides()
+	_dialog_cast_ready = false
+	_remember_dialog_speaker(speaker)
+	if _dialog_seen_hero and _dialog_seen_npc:
+		dialog_face_left = _is_protagonist_speaker(speaker)
+		dialog_last_speaker = speaker
+		return
+	## One speaker for the whole conversation stays on the left.
+	if _dialog_seen_speakers.size() <= 1 or dialog_last_speaker == "":
 		dialog_face_left = true
 		dialog_last_speaker = speaker
-	elif speaker != dialog_last_speaker:
+		return
+	if speaker != dialog_last_speaker:
 		dialog_face_left = not dialog_face_left
-		dialog_last_speaker = speaker
+	dialog_last_speaker = speaker
 
 
 func show_dialog(text: String, speaker: String = "", expr: int = 0) -> void:
@@ -1298,6 +1473,11 @@ func revive_at_town_gate() -> void:
 	party_changed.emit()
 	var dest_map := respawn_map if respawn_map != "" else "town"
 	var dest_cell := respawn_cell if respawn_map != "" else Vector2i(34, 33)
+	## First loss to the town-gate snake only. The lines play after this fade, at the revive cell.
+	if battle_monster_id == "tuyanjumang" and battle_fixed_map == "town" and get_flag("opening_snake_loss") == 0:
+		if not transitioning and not in_battle:
+			opening_loss_pending = true
+			cutscene_open = true
 	goto_map(dest_map, dest_cell, "down")
 
 

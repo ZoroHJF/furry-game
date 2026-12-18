@@ -40,19 +40,19 @@
 - `NPC` 表一个人一行：`id`、`名字`。`id` 与地图形象、对话说话者相同（猫村民是 `demo_cat`）。站位仍在 Tiled，不写进这张表。导出为 `npcs.json`，对话框用 `GameData.npc_name`。
 - 文档表 sheet：`任务文案`、`对话文案` → `texts.json` 的 `quests` / `story_dialogs`。
 - 任务类型：`main` / `side` / `errand`；目标类型首批：`talk` / `goto` / `kill` / `collect` / `flag`。
-- 任务奖励列（数值表「任务」）：`奖励金币` / `奖励经验` / `奖励道具`（格式 `potion:1;qiaokeli:2`）→ `reward_gold` / `reward_exp` / `reward_items`；完成任务时发放。
+- 任务奖励列（数值表「任务」）：`奖励金币` / `奖励经验` / `奖励道具`（格式 `potion:1;qiaokeli:2`）→ `reward_gold` / `reward_exp` / `reward_items`。目标全部完成时不立刻发放。任务状态先变成 `claimable`，弹出「任务完成」窗，上面写任务名和具体奖励，只有「领取奖励」一个按钮。点击后才发放奖励、状态改为 `completed`，并触发 `quest_status`。所有任务都走这个弹窗。
 - 事件触发首批：`dialog_end` / `battle_won` / `battle_lost` / `item_gained` / `quest_status` / `interact` / `enter_map`。
 - 事件模式：`once`（写入存档 `fired_events`）/ `repeat`。
-- 示范：`q_demo_welcome`（对话猫村民 + 持有 ≥4 瓶药水）。
+- 当前主线：`q_sudden_mission`（突然的使命）。击败主城土岩巨蟒后国王出场，城堡里对话结束才弹出接取。目标要在教堂菜单里选「对话」才结算，然后领取奖励。领取后接 `q_border_survey`（边境的调查），奖励和目标还空着。不可放弃。猫村民 `demo_cat` 仍在镇上，只留闲聊。
 - 查询：`GameData.quest_by_id` / `objectives_of_quest` / `dialog_by_id` / `choices_of_dialog` / `events_for_trigger` / `story_flag_def` / `quest_text` / `story_dialog_text`。
-- 数值表「对话」列「表情」→ `dialogs.json` 的 `expr`（整数）。空或 `0` 是默认脸。编号含义不写进代码，由表自己定。例子：`1` 开心、`2` 悲伤、`3` 愤怒、`4` 疑惑。说话者填 `party` 时头像用出战名单第一人。肖像左右不再按「角色在左、NPC 在右」固定：一段对话的第一人在左，换人就换边。
+- 数值表「对话」列「表情」→ `dialogs.json` 的 `expr`（整数）。空或 `0` 是默认脸。编号含义不写进代码，由表自己定。例子：`1` 开心、`2` 悲伤、`3` 愤怒、`4` 疑惑。说话者填 `party` 时头像用出战名单第一人。一段对话里如果既有主角（`party` 或队员 id：`zoro` / `ray` / `shadow`）又有 NPC，主角的表情图固定在左，NPC 固定在右。只有主角，或只有 NPC 时，换一个说话者就换边；整段只有一个角色时都在左。剧情链开场会先看完这条链（含选项跳转）再定左右。过场逐句播放、节点没有「下一节点」时，要在第一句之前把这几句的说话者交给 `Game.prepare_dialog_cast`。
 - 剧情落地归档（每次开发剧情后都要做完，不能只把句子留在脚本里）：
   1. 玩家能读到的对白、旁白、任务说明，写进文档表。一句一行。「对话文案」列是 `id`（文本键）、`正文`、`接入`。「任务文案」给任务说明。`接入` 必须填 `已接入`，空着的行不会导出。
   2. 播放用的键值写进数值表，不另建表。「对话」一行一个节点：`id`、`文本键`（指向上面的文档表 id）、`说话者`、`下一节点`、`结束事件`、`备注`、`接入`、`表情`。过场如果自己控制走路和节拍，`下一节点` 留空，脚本按文本键逐句去读，避免节点串成一条自动连播。有选项时再填「对话选项」。
   3. 新的说话者名字进「NPC」表（`id`、`名字`、`接入`）。新的剧情开关进「剧情标记」。会触发的结果进「事件」。地图站位仍在 Tiled，不写进这两本表。
   4. 关掉 Excel 后跑 `tools/export_tables.ps1`。脚本只留文本键，用 `GameData.story_dialog_text`（或任务用 `quest_text`）取句子。不要手改 `data/export/*.json` 来代替表，也不要在 gd 里再留一份正文。
   5. 汇报时列出新加的文本键、对话 id 和说话者。表没导出成功，这次剧情就不算做完。
-- 对话头像文件：`assets/portraits/dialog/{id}-{expr}.png`，画布 **276×276**。没有该号时用 `{id}-0.png`，再没有时用 `{id}.png`。队员和 NPC 同一套文件名。队员再没有图时，暂时用现有半身头像。NPC 再没有聊天图时，用地图立绘 `assets/characters/npc/{id}.png`。框的摆法见 `docs/STYLE_GUIDE.md`。
+- 对话头像文件：优先 `assets/portraits/dialog/{id}_{expr}.png`（`0` 号是 `{id}_0.png`），画布 **276×276**。没有下划线文件时再用旧的 `{id}-{expr}.png`。`0` 号再没有时用 `{id}.png`，然后 `{id}_1.png`。指定了表情号、两套编号都没有时，按同样的默认顺序回退。队员和 NPC 同一套文件名。队员再没有图时，暂时用现有半身头像。NPC 再没有聊天图时，用地图立绘 `assets/characters/npc/{id}.png`。框的摆法见 `docs/STYLE_GUIDE.md`。
 
 ## 商店
 

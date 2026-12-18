@@ -197,6 +197,8 @@ static func _run_action(action: String, _ctx: Dictionary) -> void:
 			id = b[0].strip_edges()
 			n = int(b[1].strip_edges()) if b.size() > 1 else 1
 		g.add_item(id, n)
+		if n > 0:
+			g.show_item_gain(id)
 		return
 	if action.begins_with("start_dialog:"):
 		g.begin_story_dialog(action.substr(13).strip_edges())

@@ -1,1 +1,1 @@
-{"flags":[{"default":0,"name":"见过示范猫村民","id":"met_demo_npc","note":"与示范猫村民完成任务对话后置1"},{"default":0,"name":"示范欢迎任务完成","id":"q_demo_welcome_done","note":"q_demo_welcome完成后置1"},{"default":0,"name":"示范任务可交","id":"q_demo_ready","note":""}]}
+{"flags":[{"default":0,"name":"主城巨蟒战败","id":"opening_snake_loss","note":"被主城土岩巨蟒击败并在复活点醒来后，自言自语一次"},{"default":0,"name":"国王城门出场","id":"opening_king_scene","note":"击败主城土岩巨蟒后国王出场一次"}]}

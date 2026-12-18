@@ -1,5 +1,5 @@
 extends SceneTree
-## Verify book icon texture loads and guide shows potion progress (3/4).
+## Verify book icon texture loads and the main-quest guide shows (0/1).
 
 
 func _init() -> void:
@@ -64,17 +64,11 @@ func _run() -> void:
 					ok = false
 					notes.append("FAIL unexpected TextureRect under QuestIcon")
 
-	## --- Progress (3/4) right after accept ---
-	var potions: int = g.item_count("potion")
-	notes.append("start potions=%d" % potions)
-	if potions < 3:
-		ok = false
-		notes.append("FAIL expected start with >=3 potions")
-
-	if not _Quest.start_quest("q_demo_welcome"):
+	## --- Progress (0/1) right after accept ---
+	if not _Quest.start_quest("q_sudden_mission"):
 		ok = false
 		notes.append("FAIL start_quest")
-	if not g.tracked_quests.has("q_demo_welcome"):
+	if not g.tracked_quests.has("q_sudden_mission"):
 		ok = false
 		notes.append("FAIL auto-pin on start")
 	else:
@@ -83,11 +77,11 @@ func _run() -> void:
 	var track: PackedStringArray = _Quest.tracker_lines()
 	var joined := "\n".join(track)
 	notes.append("tracker:\n%s" % joined)
-	if not joined.contains("(3/4)"):
+	if not joined.contains("(0/1)"):
 		ok = false
-		notes.append("FAIL tracker missing (3/4) after accept with 3 potions")
+		notes.append("FAIL tracker missing (0/1) after accept")
 	else:
-		notes.append("progress (3/4) ok")
+		notes.append("progress (0/1) ok")
 
 	## Guide label refresh
 	if hud != null:
@@ -101,11 +95,11 @@ func _run() -> void:
 		if guide_lab == null:
 			ok = false
 			notes.append("FAIL QuestGuide label missing")
-		elif not guide_lab.text.contains("(3/4)"):
+		elif not guide_lab.text.contains("(0/1)"):
 			ok = false
-			notes.append("FAIL guide label text missing (3/4): %s" % guide_lab.text)
+			notes.append("FAIL guide label text missing (0/1): %s" % guide_lab.text)
 		else:
-			notes.append("guide label shows (3/4)")
+			notes.append("guide label shows (0/1)")
 
 	print("----")
 	for n in notes:

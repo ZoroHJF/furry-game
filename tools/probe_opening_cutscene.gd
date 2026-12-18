@@ -244,6 +244,59 @@ func _run() -> void:
 				lines.append("FAIL wall remain %s" % str(cleared_cell))
 				break
 
+	var king_at := heard.size()
+	var king_cell: Vector2i = world.player.cell
+	if not await _wait_msec(func() -> bool: return g.dialog_open, 40000):
+		ok = false
+		lines.append("FAIL king line did not open lion=%s" % str(world.npc_by_id("town_lion") != null))
+	else:
+		var king_lines: Array = [
+			"国王大人？！",
+			"居然一个人就击败了土岩巨蟒",
+			"嗯。。。",
+			"难道你就是白菜大主教提起过的那只狗",
+			"你来最上方的城堡找我吧，我有一些事情想跟你说",
+		]
+		var king_expr: Array = [4, 0, 0, 0, 0]
+		var king_who: Array = ["party", "town_lion", "town_lion", "town_lion", "town_lion"]
+		var king_side: Array = [true, false, false, false, false]
+		if world.player.facing != "up":
+			ok = false
+			lines.append("FAIL king player should face up, got %s" % world.player.facing)
+		for ki in king_lines.size():
+			if heard.size() < king_at + ki + 1:
+				ok = false
+				lines.append("FAIL king line %d missing" % ki)
+				break
+			if str(heard[king_at + ki]) != str(king_lines[ki]):
+				ok = false
+				lines.append("FAIL king text %d %s" % [ki, str(heard[king_at + ki])])
+				break
+			if str(speakers[king_at + ki]) != str(king_who[ki]) or int(exprs[king_at + ki]) != int(king_expr[ki]) or bool(sides[king_at + ki]) != bool(king_side[ki]):
+				ok = false
+				lines.append("FAIL king face %d who=%s expr=%s side=%s" % [ki, str(speakers[king_at + ki]), str(exprs[king_at + ki]), str(sides[king_at + ki])])
+				break
+			g.close_dialog()
+			if ki < king_lines.size() - 1:
+				if not await _wait_msec(func() -> bool: return heard.size() >= king_at + ki + 2, 2000):
+					ok = false
+					lines.append("FAIL king next %d" % ki)
+					break
+		g.close_dialog()
+	if not await _wait_msec(func() -> bool:
+		return not g.cutscene_open and int(g.get_flag("opening_king_scene")) == 1
+	, 35000):
+		ok = false
+		lines.append("FAIL king scene lock=%s flag=%s" % [str(g.cutscene_open), str(g.get_flag("opening_king_scene"))])
+	if world.npc_by_id("town_lion") != null:
+		ok = false
+		lines.append("FAIL lion stayed on the town map")
+	if world.player.cell != king_cell:
+		ok = false
+		lines.append("FAIL king moved player to %s" % str(world.player.cell))
+	else:
+		lines.append("king entrance ok")
+
 	g.map_id = "church"
 	if g.church_town_name() != "主城":
 		ok = false
@@ -255,6 +308,127 @@ func _run() -> void:
 	g.respawn_map = ""
 	g.respawn_cell = Vector2i(-1, -1)
 
+	## East snake, or any other foe, must not start the town-gate loss lines.
+	var heard_loss := heard.size()
+	g.battle_monster_id = "tuyanjumang"
+	g.battle_fixed_map = "east"
+	g.in_battle = false
+	g.revive_at_town_gate()
+	if not await _wait_msec(func() -> bool: return g.transitioning, 1500):
+		ok = false
+		lines.append("FAIL east loss revive did not start")
+	if not await _wait_msec(func() -> bool: return not g.transitioning, 4000):
+		ok = false
+		lines.append("FAIL east loss revive did not finish")
+	await process_frame
+	await process_frame
+	if heard.size() != heard_loss or g.opening_loss_pending or g.cutscene_open or int(g.get_flag("opening_snake_loss")) != 0:
+		ok = false
+		lines.append("FAIL east snake queued loss heard=%s pending=%s lock=%s flag=%s" % [str(heard.size() - heard_loss), str(g.opening_loss_pending), str(g.cutscene_open), str(g.get_flag("opening_snake_loss"))])
+
+	heard_loss = heard.size()
+	g.battle_monster_id = "tuyanjumang"
+	g.battle_fixed_map = "town"
+	g.in_battle = false
+	g.revive_at_town_gate()
+	if not await _wait_msec(func() -> bool: return g.dialog_open, 4000):
+		ok = false
+		lines.append("FAIL loss line did not open pending=%s lock=%s" % [str(g.opening_loss_pending), str(g.cutscene_open)])
+	elif str(heard[heard_loss]) != "我靠这也太强了吧！":
+		ok = false
+		lines.append("FAIL loss 1 %s" % str(heard[heard_loss]))
+	else:
+		g.close_dialog()
+		if not await _wait_msec(func() -> bool: return heard.size() >= heard_loss + 2, 2000):
+			ok = false
+			lines.append("FAIL loss 2 missing %s" % str(heard))
+		elif str(heard[heard_loss + 1]) != "等一下，我身上怎么光秃秃的，难怪打不过。":
+			ok = false
+			lines.append("FAIL loss 2 %s" % str(heard[heard_loss + 1]))
+		else:
+			g.close_dialog()
+			if not await _wait_msec(func() -> bool: return heard.size() >= heard_loss + 3, 2000):
+				ok = false
+				lines.append("FAIL loss 3 missing %s" % str(heard))
+			elif str(heard[heard_loss + 2]) != "我记得装备店和杂货店好像在城镇的右下角吧，过去看看再说":
+				ok = false
+				lines.append("FAIL loss 3 %s" % str(heard[heard_loss + 2]))
+			elif int(exprs[heard_loss]) != 9 or int(exprs[heard_loss + 1]) != 4 or int(exprs[heard_loss + 2]) != 2:
+				ok = false
+				lines.append("FAIL loss expr %s" % str(exprs.slice(heard_loss)))
+			elif str(speakers[heard_loss]) != "party" or str(speakers[heard_loss + 1]) != "party" or str(speakers[heard_loss + 2]) != "party":
+				ok = false
+				lines.append("FAIL loss speakers %s" % str(speakers.slice(heard_loss)))
+			elif sides[heard_loss] != true or sides[heard_loss + 1] != true or sides[heard_loss + 2] != true:
+				ok = false
+				lines.append("FAIL loss sides %s" % str(sides.slice(heard_loss)))
+			else:
+				g.close_dialog()
+	if not await _wait_msec(func() -> bool:
+		return not g.cutscene_open and int(g.get_flag("opening_snake_loss")) == 1
+	, 2000):
+		ok = false
+		lines.append("FAIL loss talk did not finish lock=%s flag=%s" % [str(g.cutscene_open), str(g.get_flag("opening_snake_loss"))])
+	world = _find_world()
+	if world == null or world.player.cell != Vector2i(34, 33):
+		ok = false
+		lines.append("FAIL loss revive cell %s" % str(world.player.cell if world != null else "missing"))
+	else:
+		lines.append("loss once at %s" % str(world.player.cell))
+
+	heard_loss = heard.size()
+	g.battle_monster_id = "tuyanjumang"
+	g.battle_fixed_map = "town"
+	g.in_battle = false
+	g.revive_at_town_gate()
+	await _wait_msec(func() -> bool: return g.transitioning, 1500)
+	if not await _wait_msec(func() -> bool: return not g.transitioning, 4000):
+		ok = false
+		lines.append("FAIL second loss revive did not finish")
+	await process_frame
+	await process_frame
+	if heard.size() != heard_loss or g.opening_loss_pending or g.cutscene_open or int(g.get_flag("opening_snake_loss")) != 1:
+		ok = false
+		lines.append("FAIL loss replayed heard=%s pending=%s lock=%s flag=%s" % [str(heard.size() - heard_loss), str(g.opening_loss_pending), str(g.cutscene_open), str(g.get_flag("opening_snake_loss"))])
+
+	world = _find_world()
+	var east_at := heard.size()
+	world.on_player_step_finished(Vector2i(34, 44), "down")
+	world.player.cell = Vector2i(34, 45)
+	world.player.global_position = g.cell_to_world(Vector2i(34, 45))
+	world.on_player_cell(Vector2i(34, 45))
+	if g.map_id == "east" or g.transitioning:
+		ok = false
+		lines.append("FAIL east warp opened before the quest")
+	if not await _wait_msec(func() -> bool: return heard.size() > east_at, 2000):
+		ok = false
+		lines.append("FAIL east line missing")
+	elif str(heard[east_at]) != "国王好像说找我有事，先去城堡吧" or int(exprs[east_at]) != 2 or str(speakers[east_at]) != "party":
+		ok = false
+		lines.append("FAIL east line %s expr=%s who=%s" % [str(heard[east_at]), str(exprs[east_at]), str(speakers[east_at])])
+	else:
+		g.close_dialog()
+	if not await _wait_msec(func() -> bool: return world.player.cell == Vector2i(34, 44), 2000):
+		ok = false
+		lines.append("FAIL east step back %s" % str(world.player.cell))
+	else:
+		lines.append("east gate held")
+	if g.dialog_open:
+		g.close_dialog()
+	g.start_quest("q_sudden_mission")
+	world.on_player_step_finished(Vector2i(34, 44), "down")
+	world.player.cell = Vector2i(34, 45)
+	world.player.global_position = g.cell_to_world(Vector2i(34, 45))
+	world.on_player_cell(Vector2i(34, 45))
+	if not await _wait_msec(func() -> bool: return g.transitioning or str(g.map_id) == "east", 2000):
+		ok = false
+		lines.append("FAIL east still locked after accept")
+	elif not await _wait_msec(func() -> bool: return not g.transitioning, 4000):
+		ok = false
+		lines.append("FAIL east warp did not finish")
+	else:
+		lines.append("east gate open after quest")
+
 	## A later exit from the same house must not schedule the walk again.
 	g.map_id = "house2"
 	g.leave_room()
@@ -262,6 +436,15 @@ func _run() -> void:
 		ok = false
 		lines.append("FAIL gate walk scheduled again")
 	_finish(ok, lines)
+
+
+func _wait_msec(pred: Callable, msec: int) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < msec:
+		if pred.call():
+			return true
+		await process_frame
+	return pred.call()
 
 
 func _wait_until(pred: Callable, frames: int) -> bool:

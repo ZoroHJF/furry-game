@@ -8,6 +8,8 @@ const _EVENT_PATH := "res://scripts/story/event_runtime.gd"
 
 const STATUS_NONE := "none"
 const STATUS_ACTIVE := "active"
+## Objectives are done, but rewards stay locked until the player claims them.
+const STATUS_CLAIMABLE := "claimable"
 const STATUS_COMPLETED := "completed"
 const STATUS_FAILED := "failed"
 const STATUS_ABANDONED := "abandoned"
@@ -59,7 +61,7 @@ static func start_quest(quest_id: String) -> bool:
 		push_warning("QuestRuntime.start_quest unknown id: %s" % quest_id)
 		return false
 	var st := quest_status(quest_id)
-	if st == STATUS_ACTIVE or st == STATUS_COMPLETED:
+	if st == STATUS_ACTIVE or st == STATUS_CLAIMABLE or st == STATUS_COMPLETED:
 		return false
 	var objs := {}
 	for row in _GameData.objectives_of_quest(quest_id):
@@ -108,10 +110,6 @@ static func _clear_quest_side_effects(quest_id: String) -> void:
 		]
 		if blob.find(quest_id) >= 0:
 			story.unmark_event_fired(str(row.get("id", "")))
-	## Demo / common progress flags tied to welcome quest.
-	if quest_id == "q_demo_welcome":
-		story.set_flag("q_demo_ready", 0, false)
-		story.set_flag("met_demo_npc", 0, false)
 
 
 static func complete_obj(obj_id: String) -> bool:
@@ -132,22 +130,40 @@ static func complete_obj(obj_id: String) -> bool:
 	g.quest_log[quest_id] = row
 	_emit()
 	if _all_objectives_done(quest_id):
-		complete_quest(quest_id)
+		_ready_to_claim(quest_id)
 	return true
 
 
 static func complete_quest(quest_id: String) -> bool:
+	## Table action. Opens the claim popup. Rewards wait for claim_quest.
+	return _ready_to_claim(quest_id)
+
+
+static func _ready_to_claim(quest_id: String) -> bool:
 	var g := _game()
 	if quest_status(quest_id) != STATUS_ACTIVE:
 		return false
 	var row: Dictionary = g.quest_log[quest_id]
-	row["status"] = STATUS_COMPLETED
+	row["status"] = STATUS_CLAIMABLE
 	var objs: Dictionary = row.get("objs", {}).duplicate(true)
 	for o in _GameData.objectives_of_quest(quest_id):
 		objs[str(o.get("id", ""))] = true
 	row["objs"] = objs
 	g.quest_log[quest_id] = row
 	untrack_quest(quest_id)
+	_emit()
+	g.present_quest_claim(quest_id)
+	return true
+
+
+static func claim_quest(quest_id: String) -> bool:
+	## The claim button. This is the only path that grants rewards.
+	var g := _game()
+	if quest_status(quest_id) != STATUS_CLAIMABLE:
+		return false
+	var row: Dictionary = g.quest_log[quest_id]
+	row["status"] = STATUS_COMPLETED
+	g.quest_log[quest_id] = row
 	_grant_rewards(quest_id)
 	_emit()
 	_notify_status(quest_id, STATUS_COMPLETED)
@@ -225,7 +241,8 @@ static func active_quest_ids() -> Array:
 	var g := _game()
 	var out: Array = []
 	for qid in g.quest_log.keys():
-		if quest_status(str(qid)) == STATUS_ACTIVE:
+		var st := quest_status(str(qid))
+		if st == STATUS_ACTIVE or st == STATUS_CLAIMABLE:
 			out.append(str(qid))
 	return out
 

@@ -1665,6 +1665,16 @@ func _church_entries() -> Array:
 
 
 func _shop_talk() -> void:
+	if _shop_kind == "church":
+		var story := Game.church_story_dialog()
+		if story == "__claim__":
+			_close_field()
+			Game.present_quest_claim("q_sudden_mission")
+			return
+		if story != "":
+			_close_field()
+			Game.begin_story_dialog(story)
+			return
 	var line := Game.shop_line
 	var face := Game.shop_face
 	if line == "":

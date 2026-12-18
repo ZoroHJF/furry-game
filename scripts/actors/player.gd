@@ -16,6 +16,8 @@ var move_t: float = 0.0
 var from_pos: Vector2 = Vector2.ZERO
 var to_pos: Vector2 = Vector2.ZERO
 var leader_id: String = "zoro"
+## Cutscene back-view. Idle ticks must not swap this for the standing frame.
+var pose_hold: bool = false
 var _walk = null
 
 
@@ -115,7 +117,7 @@ func _physics_process(delta: float) -> void:
 
 	if Input.is_action_just_pressed("interact"):
 		## The quest confirm closes before this runs, so remember that Z until it is released.
-		var swallow := Game.quest_offer_open or Game.block_interact_hold
+		var swallow := Game.quest_offer_open or Game.quest_claim_open or Game.item_gain_open or Game.block_interact_hold
 		if Game.block_interact_hold and not Input.is_action_pressed("interact"):
 			Game.block_interact_hold = false
 		if Game.menu_open or Game.in_battle or swallow:
@@ -129,12 +131,8 @@ func _physics_process(delta: float) -> void:
 	if Game.block_interact_hold and not Input.is_action_pressed("interact"):
 		Game.block_interact_hold = false
 
-	if Game.input_blocked():
-		## Menus / battle own the input; keep the standing bob alive.
-		if _walk and not moving:
-			_walk.tick_idle(delta)
-		return
-
+	## A step that already started (including the scripted step back from the east gate)
+	## finishes even if a dialog just opened. New steps stay blocked.
 	if moving:
 		move_t += delta / Game.STEP_SEC
 		if _walk:
@@ -156,15 +154,25 @@ func _physics_process(delta: float) -> void:
 		z_index = 0
 		return
 
+	if Game.input_blocked():
+		## Menus / battle own the input; keep the standing bob alive.
+		## A held up-walk pose (king scene) stays until the lock ends and the player steps.
+		if _walk and not moving and not pose_hold:
+			_walk.tick_idle(delta)
+		return
+
 	## Not moving yet: a step may start this frame. Stand only when it does not, so
 	## the frame between two steps keeps the walk texture instead of showing idle.
 	var dir := _desired_dir()
 	if dir != Vector2i.ZERO:
+		pose_hold = false
 		_face_from_dir(dir)
 		var next := cell + dir
 		if not (world and world.has_method("is_solid") and world.is_solid(next)):
 			_begin_move(next)
 			return
+	if pose_hold:
+		return
 	if _walk:
 		_walk.reset_cycle()
 		_walk.tick_idle(delta)
@@ -196,6 +204,29 @@ func _face_from_dir(dir: Vector2i) -> void:
 		_walk.set_facing(facing)
 		if facing != prev:
 			_walk.reset_cycle()
+
+
+func show_up_walk() -> void:
+	## One stride of the upward walk, so the player is seen from behind.
+	facing = "up"
+	if _walk == null:
+		pose_hold = true
+		return
+	_walk.set_facing("up")
+	var stride := 1 if _walk.frame_count() > 1 else 0
+	_walk.apply_frame(stride)
+	pose_hold = true
+
+
+func script_step(next: Vector2i) -> void:
+	## One grid step started by the story, not by the keyboard.
+	pose_hold = false
+	if moving:
+		return
+	if world and world.has_method("is_solid") and world.is_solid(next):
+		return
+	_face_from_dir(next - cell)
+	_begin_move(next)
 
 
 func _begin_move(next: Vector2i) -> void:

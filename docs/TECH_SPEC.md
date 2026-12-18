@@ -93,10 +93,9 @@
 - **id 关联**：任务 / 目标 / 对话 / 选项 / 事件 / 剧情标记各自稳定 id；事件动作与对话结束事件用这些 id 互指。
 - **存档字段**（已接入）：`story_flags`、`fired_events`（仅 once）、`quest_log`、`tracked_quests`（最多 2，仅进行中可钉）。读写：`SaveSystem`；逻辑：`scripts/story/story_state.gd`、`quest_runtime.gd`。条件原子：`flag:` / `quest:` / `has_item:`。
 - **事件运行时**（已接入）：`scripts/story/event_runtime.gd`。触发：`dialog_end` / `battle_won` / `battle_lost` / `item_gained` / `quest_status` / `interact` / `enter_map`（enter_map 须主动调用，读档期间 `suppress_story_triggers`）。动作：`set_flag` / `clear_flag` / `start_quest` / `complete_obj` / `complete_quest` / `fail_quest` / `track_quest` / `give_item` / `start_dialog` / `open_shop`。
-- **UI**（已接入）：`scripts/ui/quest_hud.gd`（字段右侧 icon+引导栏+接取确认）、`scripts/ui/quest_screen.gd`（全屏日志 v3）；主场景 layer 6 / 32；icon 资源 `assets/ui/quest-book.png`（透明底）。**禁止**写入 `menu_screens.gd`。引导栏空态文案：「暂无目标任务，可前往任务界面设置」；有钉选时显示目标文案+`(当前/需要)`。接取：先 `start_dialog` 走完介绍对话，对话结束再 `offer_quest:id` → 确认「是否接取任务【名】」后才 `start_quest`。任务界面透明度对齐背包（遮罩 0.55、面板 0.68）；左列表★追踪≤2；右详情目标进度+奖励；仅×关闭；放弃右下二次确认并清日志可再接。示范 `q_demo_welcome`：对话→凑药水→回 NPC 交任务领奖。
+- **UI**（已接入）：`scripts/ui/quest_hud.gd`（字段右侧 icon+引导栏+接取确认）、`scripts/ui/quest_screen.gd`（全屏日志 v3）；主场景 layer 6 / 32；icon 资源 `assets/ui/quest-book.png`（透明底）。**禁止**写入 `menu_screens.gd`。引导栏空态文案：「暂无目标任务，可前往任务界面设置」；有钉选时显示目标文案+`(当前/需要)`。接取：先 `start_dialog` 走完介绍对话，对话结束再 `offer_quest:id` → 确认「是否接取任务【名】」后才 `start_quest`。任务界面透明度对齐背包（遮罩 0.55、面板 0.68）；左列表★追踪≤2；右详情目标进度+奖励；仅×关闭；放弃右下二次确认并清日志可再接。可放弃的任务才显示放弃。当前主线 `q_sudden_mission` 不可放弃：城堡对话结束后确认接取。教堂菜单选「对话」后才进入结算。任何任务在目标完成时都先弹出「任务完成」窗（只有「领取奖励」），点击后才给奖励并把状态写成完成。领取「突然的使命」后会接下一条主线 `q_border_survey`。
 - **对话运行时**（已接入）：`scripts/story/dialog_runtime.gd`；字段 Z → `Game.dialog_advance`（有选项则确认当前项，否则走 `next` 或结束并触发 `dialog_end`/`end_event`）。UI：`dialog_box.gd` 画选项。
-- **旧对话兼容**：地图 `talks` 字符串仍可用；字典可带 `npc_id` / `dialog_id`（先 `notify_interact`，未开对话再 `begin_story_dialog`）。示范：主城猫 `demo_cat` + `dlg_demo_cat_01`。
-- 示范任务第二目标：持有至少 4 瓶 `potion`（开局 3 瓶，再买 1 瓶）。
+- **旧对话兼容**：地图 `talks` 字符串仍可用；字典可带 `npc_id` / `dialog_id`（先 `notify_interact`，未开对话再 `begin_story_dialog`）。带 `open` 的室内菜单若同时有 `npc_id`，也会先 `notify_interact`，没有对话或接取弹窗时才打开菜单。主城猫 `demo_cat` 只留地图闲聊。
 
 ## 7. 验证
 

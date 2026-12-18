@@ -210,9 +210,37 @@ func on_player_cell(cell: Vector2i) -> void:
 		Game.enter_room(_doors[cell], cell)
 		return
 	if _warps.has(cell):
+		if _blocked_east_warp(_warps[cell]):
+			_refuse_east_exit()
+			return
 		_trigger_warp(_warps[cell])
 		return
 	_try_random_encounter(cell)
+
+
+func _blocked_east_warp(w: Dictionary) -> bool:
+	return str(w.get("map", "")) == "east" and Game.town_east_locked()
+
+
+func _refuse_east_exit() -> void:
+	## Step back onto the cell just left, and say why the gate is shut.
+	var back := Vector2i(-1, -1)
+	if not _follow_trail.is_empty():
+		var step: Dictionary = _follow_trail[0]
+		back = Vector2i(int(step.get("x", -1)), int(step.get("y", -1)))
+	if back.x < 0:
+		back = player.cell + Vector2i(0, -1)
+	if player.has_method("script_step"):
+		player.script_step(back)
+	if Game.dialog_open:
+		return
+	var node: Dictionary = _GameData.dialog_by_id("king_east_01")
+	var key := str(node.get("text_key", "king_east_01"))
+	var text := str(_GameData.story_dialog_text(key))
+	if text == "":
+		push_warning("East gate line missing: king_east_01")
+		return
+	Game.show_dialog(text, str(node.get("speaker", "party")), int(node.get("expr", 0)))
 
 
 func _rebuild_zone_index() -> void:
@@ -444,6 +472,9 @@ func try_interact(from: Vector2i, facing: String) -> void:
 		return
 	# Standing on exit warp tile and pressing Z also leaves (indoor).
 	if _warps.has(from):
+		if _blocked_east_warp(_warps[from]):
+			_refuse_east_exit()
+			return
 		_trigger_warp(_warps[from])
 
 
@@ -451,10 +482,14 @@ func _handle_talk(talk) -> void:
 	if typeof(talk) == TYPE_DICTIONARY:
 		var open_kind := str(talk.get("open", ""))
 		if open_kind != "":
-			Game.open_menu_screen(open_kind, {
-				"visual": str(talk.get("visual", "")),
-				"line": str(talk.get("text", talk.get("line", ""))),
-			})
+			var menu_npc := str(talk.get("npc_id", talk.get("npc", "")))
+			if menu_npc != "":
+				Game.notify_interact(menu_npc)
+			if not Game.dialog_open and not Game.quest_offer_open:
+				Game.open_menu_screen(open_kind, {
+					"visual": str(talk.get("visual", "")),
+					"line": str(talk.get("text", talk.get("line", ""))),
+				})
 			return
 		var npc_id := str(talk.get("npc_id", talk.get("npc", "")))
 		var dialog_id := str(talk.get("dialog_id", talk.get("dialog", "")))

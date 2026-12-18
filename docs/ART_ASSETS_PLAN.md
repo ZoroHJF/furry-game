@@ -68,7 +68,7 @@ assets/
   portraits/
     avatar/                # 左上角角色栏：46×46，来自对话表情 {id}_7.png
       card/                # 小队、存档、装备底栏：106×106，来自 {id}_1.png
-    dialog/                # 对话表情：276×276。{id}.png 或 {id}-{表情号}.png，0 为默认脸
+    dialog/                # 对话表情：276×276。优先 {id}_{表情号}.png（0 为 {id}_0.png），没有再用 {id}-{表情号}.png，然后 {id}.png
     bust/                  # 高清立绘
   battle/
     party/                 # 高清侧后方

@@ -35,6 +35,19 @@ func play_house_intro() -> void:
 	await _opening.play_house()
 
 
+func play_loss_talk() -> void:
+	await _opening.play_loss()
+
+
+func play_king_entrance() -> void:
+	if _playing:
+		return
+	if int(Game.get_flag(_Opening.FLAG_KING)) == 1:
+		Game.opening_king_pending = false
+		return
+	await _opening.play_king()
+
+
 func prepare_gate_camera() -> void:
 	## Called while the screen is still black, so the fade reveals the gate.
 	if world() == null:
@@ -69,9 +82,11 @@ func restore_persisted() -> void:
 	if Game.is_fixed_cleared("town", _Opening.MONSTER_CELL):
 		_clear_gate_monster()
 		show_gate_npcs()
+		_queue_king_if_needed()
 		return
 	hide_gate_npcs()
 	spawn_gate_monster()
+	_queue_king_if_needed()
 
 
 func begin() -> bool:
@@ -80,9 +95,9 @@ func begin() -> bool:
 	_playing = true
 	_token = int(Game.cutscene_token)
 	Game.cutscene_open = true
-	## Each cutscene starts its portraits on the left again.
-	Game.dialog_last_speaker = ""
-	Game.dialog_face_left = true
+	## Each cutscene starts a new conversation. The first face is on the left
+	## until a later line shows this beat has both sides, or more than one speaker.
+	Game._reset_dialog_sides()
 	return true
 
 
@@ -248,7 +263,7 @@ func play_surprise(ids: Array) -> bool:
 		return false
 	var bubbles: Array = []
 	for id in ids:
-		var anchor: Node2D = field.npc_by_id(str(id))
+		var anchor: Node2D = _player(field) if str(id) == "player" else field.npc_by_id(str(id))
 		if anchor == null:
 			continue
 		var bubble := Sprite2D.new()
@@ -308,6 +323,83 @@ func flee_north(moves: Array) -> bool:
 	return alive() and not _flee_blocked
 
 
+func spawn_lion_offscreen() -> bool:
+	var field := world()
+	var player := _player(field)
+	if field == null or player == null or not field.has_method("spawn_field_actor"):
+		return false
+	if field.npc_by_id(_Opening.NPC_LION) != null:
+		field.dismiss_npc(_Opening.NPC_LION)
+	var spot := _open_cell_off_north(field, player.cell)
+	if spot.x < 0:
+		push_warning("Cutscene: no open cell north of the player for town_lion")
+		return false
+	var actor: Node2D = field.spawn_field_actor({
+		"x": spot.x,
+		"y": spot.y,
+		"npc_id": _Opening.NPC_LION,
+		"visual": _Opening.NPC_LION,
+		"visual_kind": "npc",
+		"scale_h": 56.0,
+	})
+	return actor != null
+
+
+func dismiss_lion() -> void:
+	var field := world()
+	if field != null and field.has_method("dismiss_npc"):
+		field.dismiss_npc(_Opening.NPC_LION)
+
+
+func face_player_up() -> bool:
+	## Back to the camera: the up-cycle stride, held until the player walks again.
+	var player := _player(world())
+	if player == null or not player.has_method("show_up_walk"):
+		return false
+	player.show_up_walk()
+	return alive()
+
+
+func walk_beside_player(mover_id: String, step_scale: float = 1.0) -> bool:
+	var field := world()
+	var player := _player(field)
+	if field == null or player == null:
+		return false
+	var mover: Node2D = field.npc_by_id(mover_id)
+	if mover == null:
+		push_warning("Cutscene: missing %s" % mover_id)
+		return false
+	var start: Vector2i = mover.get_meta("map_cell")
+	var target_cell: Vector2i = player.cell
+	var dest := _best_neighbor(field, start, target_cell)
+	field.set_npc_facing(mover, _facing_of(start if dest == start else dest, target_cell))
+	if dest == start:
+		return true
+	var path: Array = _route(field, start, dest)
+	if path.is_empty():
+		push_warning("Cutscene: %s cannot reach a cell beside the player" % mover_id)
+		return false
+	field.set_npc_hold_still(mover, true)
+	for step in path:
+		if not alive() or not is_instance_valid(mover):
+			if is_instance_valid(mover):
+				field.set_npc_hold_still(mover, false)
+			return false
+		var step_cell: Vector2i = step
+		field.set_npc_facing(mover, _facing_of(mover.get_meta("map_cell"), step_cell))
+		field.move_npc_cell(mover, step_cell)
+		if not await _slide(mover, field.npc_foot(step_cell), _step_sec(step_scale)):
+			if is_instance_valid(mover):
+				field.set_npc_hold_still(mover, false)
+			return false
+		if is_instance_valid(mover) and mover.position.distance_to(field.npc_foot(step_cell)) > 1.0:
+			mover.position = field.npc_foot(step_cell)
+	if is_instance_valid(mover):
+		field.set_npc_hold_still(mover, false)
+		field.set_npc_facing(mover, _facing_of(mover.get_meta("map_cell"), target_cell))
+	return alive()
+
+
 func hide_gate_npcs() -> void:
 	var field := world()
 	if field == null or not field.has_method("dismiss_npc"):
@@ -329,6 +421,19 @@ func on_fixed_cleared(map_id: String, cell: Vector2i) -> void:
 		return
 	_clear_gate_monster()
 	show_gate_npcs()
+	_queue_king_if_needed()
+
+
+func _queue_king_if_needed() -> void:
+	if str(Game.map_id) != "town":
+		return
+	if int(Game.get_flag(_Opening.FLAG_KING)) == 1:
+		return
+	if not Game.is_fixed_cleared("town", _Opening.MONSTER_CELL):
+		return
+	Game.opening_king_pending = true
+	if not Game.in_battle and not Game.transitioning and not _playing:
+		Game.maybe_play_king_entrance()
 
 
 func _clear_gate_monster() -> void:
@@ -406,12 +511,38 @@ func _actor_on_camera(anchor: Node2D) -> bool:
 	return _cell_on_camera(anchor, anchor.get_meta("map_cell"))
 
 
+func _view_camera(field: Node) -> Camera2D:
+	if _camera != null and _camera.enabled:
+		return _camera
+	return _player_camera(field)
+
+
+func _open_cell_off_north(field: Node, origin: Vector2i) -> Vector2i:
+	## Nearest walkable cell above the player whose body is outside the lens.
+	## North is searched first so the lion comes down from the top of the picture.
+	var queue: Array[Vector2i] = [origin]
+	var seen := {origin: true}
+	var guard := 0
+	while not queue.is_empty() and guard < 800:
+		guard += 1
+		var cur: Vector2i = queue.pop_front()
+		for dir in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+			var nxt: Vector2i = cur + dir
+			if seen.has(nxt) or nxt.x < 1 or nxt.y < 1:
+				continue
+			if field.is_solid(nxt):
+				continue
+			seen[nxt] = true
+			if nxt.y < origin.y and not _body_on_camera(field, nxt, 40.0, 56.0):
+				return nxt
+			queue.append(nxt)
+	return Vector2i(-1, -1)
+
+
 func _cell_on_camera(anchor: Node2D, cell: Vector2i) -> bool:
 	## 16px past the lens edge, so the whole body is gone and not clipped.
-	if anchor == null or _camera == null or not _camera.enabled:
-		return false
 	var field := world()
-	if field == null:
+	if anchor == null or field == null:
 		return false
 	var spr := anchor.get_node_or_null("Sprite") as Sprite2D
 	var height := 56.0
@@ -419,13 +550,20 @@ func _cell_on_camera(anchor: Node2D, cell: Vector2i) -> bool:
 	if spr != null and spr.texture != null:
 		height = float(spr.texture.get_height()) * absf(spr.scale.y)
 		width = float(spr.texture.get_width()) * absf(spr.scale.x)
+	return _body_on_camera(field, cell, width, height)
+
+
+func _body_on_camera(field: Node, cell: Vector2i, width: float, height: float) -> bool:
+	var cam := _view_camera(field)
+	if cam == null:
+		return false
 	var foot: Vector2 = field.npc_foot(cell)
 	var body := Rect2(foot.x - width * 0.5, foot.y - height, width, height)
 	var view_size := get_viewport().get_visible_rect().size
 	if view_size.x < 100.0 or view_size.y < 100.0:
 		view_size = Vector2(1280, 720)
-	var half := Vector2(view_size.x / _camera.zoom.x, view_size.y / _camera.zoom.y) * 0.5
-	var view := Rect2(_camera.global_position - half, half * 2.0)
+	var half := Vector2(view_size.x / cam.zoom.x, view_size.y / cam.zoom.y) * 0.5
+	var view := Rect2(cam.global_position - half, half * 2.0)
 	view = view.grow(16.0)
 	return body.intersects(view)
 

@@ -117,10 +117,15 @@ static func _parse_tmx(room_id: String, xml: String) -> Dictionary:
 			var open_kind := str(obj.get("open", ""))
 			if open_kind != "":
 				npc["open"] = open_kind
+			var npc_id := str(obj.get("npc_id", ""))
+			if npc_id != "":
+				npc["npc_id"] = npc_id
 			npcs.append(npc)
 			var talk: Dictionary = {"text": str(npc.line), "visual": str(npc.visual)}
 			if open_kind != "":
 				talk["open"] = open_kind
+			if npc_id != "":
+				talk["npc_id"] = npc_id
 			talks[cell] = talk
 		elif otype == "prop":
 			solid[cell.y][cell.x] = true
@@ -237,6 +242,7 @@ static func _extract_objects(xml: String) -> Array:
 		obj["visual"] = _prop_in(body, "visual")
 		obj["line"] = _prop_in(body, "line")
 		obj["open"] = _prop_in(body, "open")
+		obj["npc_id"] = _prop_in(body, "npc_id")
 		if str(obj["type"]).is_empty() and str(obj["name"]).to_lower() in ["spawn", "exit"]:
 			obj["type"] = str(obj["name"]).to_lower()
 		out.append(obj)

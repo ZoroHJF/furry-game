@@ -1,5 +1,5 @@
 extends SceneTree
-## End-to-end: intro dialog → offer confirm → potions → turn-in → rewards; abandon re-offer.
+## End-to-end: king castle dialog → offer → accept → bishop completes the main quest.
 
 
 func _init() -> void:
@@ -21,151 +21,105 @@ func _run() -> void:
 
 	g.reset_new_game()
 	g.leave_title()
-
-	var talk = _talk_for(_Town.build(), "demo_cat")
-	if typeof(talk) != TYPE_DICTIONARY or str(talk.get("npc_id", "")) != "demo_cat":
+	g.notify_interact("town_lion")
+	if g.dialog_open or g.quest_offer_open:
 		ok = false
-		lines.append("FAIL town cat hook")
+		lines.append("FAIL lion talks before the gate scene")
 	else:
-		lines.append("cat hook ok")
+		lines.append("lion quiet before the scene")
 
-	## 1) Interact → intro dialog first (no offer yet)
-	g.notify_interact("demo_cat")
-	if g.quest_offer_open:
+	g.set_flag("opening_king_scene", 1)
+	g.notify_interact("town_lion")
+	if g.active_dialog_id != "king_castle_01" or g.quest_offer_open:
 		ok = false
-		lines.append("FAIL offer before dialog finished")
-	if g.active_dialog_id != "dlg_demo_cat_01":
+		lines.append("FAIL castle dialog id=%s" % g.active_dialog_id)
+	for _i in 14:
+		g.dialog_advance()
+	if g.active_dialog_id != "king_castle_15":
 		ok = false
-		lines.append("FAIL intro dialog start id=%s" % g.active_dialog_id)
-	if _Quest.quest_status("q_demo_welcome") == _Quest.STATUS_ACTIVE:
+		lines.append("FAIL castle end id=%s" % g.active_dialog_id)
+	g.dialog_advance()
+	if g.dialog_open or not g.quest_offer_open:
 		ok = false
-		lines.append("FAIL quest active before confirm")
-
-	## 1b) Casual choice "只是随便走走" ends without offer
-	g.dialog_advance() ## show choices
-	g.dialog_choice_cursor = 1
-	g.dialog_advance() ## → 02b
-	g.dialog_advance() ## finish 02b (no next)
-	if g.dialog_open:
-		ok = false
-		lines.append("FAIL casual dialog still open")
-	if g.quest_offer_open:
-		ok = false
-		lines.append("FAIL casual choice should not offer quest")
+		lines.append("FAIL offer after castle dialog")
 	else:
-		lines.append("casual choice no-offer ok")
+		lines.append("castle dialog then offer ok")
 
-	## 2) Quest path: 打听消息 → 03 → offer
-	g.notify_interact("demo_cat")
-	g.dialog_advance() ## show choices
-	g.dialog_choice_cursor = 0
-	g.dialog_advance() ## → 02a
-	g.dialog_advance() ## → 03
-	g.dialog_advance() ## finish 03 → dialog_end → offer
-	if g.dialog_open:
+	g.cancel_quest_offer()
+	g.notify_interact("town_lion")
+	if g.active_dialog_id != "king_castle_01":
 		ok = false
-		lines.append("FAIL dialog still open")
+		lines.append("FAIL re-dialog after decline")
+	for _j in 15:
+		g.dialog_advance()
 	if not g.quest_offer_open:
 		ok = false
-		lines.append("FAIL offer after quest-path dialog end")
-	else:
-		lines.append("quest-path dialog then offer ok")
-
-	## 3) Confirm accept → active + obj1 done
+		lines.append("FAIL re-offer after decline")
 	g.confirm_quest_offer()
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_ACTIVE:
 		ok = false
-		lines.append("FAIL quest start after confirm")
-	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1"):
+		lines.append("FAIL quest not active")
+	if str(_Quest.first_open_objective("q_sudden_mission").get("guide_key", "")) != "q_sudden_mission.guide1":
 		ok = false
-		lines.append("FAIL obj1 after accept")
-	if g.get_flag("met_demo_npc") != 1:
-		ok = false
-		lines.append("FAIL met flag after accept")
+		lines.append("FAIL guide")
 	else:
-		lines.append("confirm+obj1 ok")
+		lines.append("accepted, guide ok")
 
-	## 4) Tracker → guide2
-	if not g.tracked_quests.has("q_demo_welcome"):
-		g.track_quest("q_demo_welcome")
-	var open_obj: Dictionary = _Quest.first_open_objective("q_demo_welcome")
-	if str(open_obj.get("guide_key", "")) != "q_demo_welcome.guide2":
+	if g.abandon_quest("q_sudden_mission"):
 		ok = false
-		lines.append("FAIL open guide=%s" % str(open_obj.get("guide_key", "")))
-	else:
-		lines.append("tracker → guide2")
+		lines.append("FAIL main quest should not be abandonable")
 
-	## 5) Potions → obj2 only
-	g.add_item("potion", 1)
-	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj2"):
+	if g.church_story_dialog() != "king_church_01":
 		ok = false
-		lines.append("FAIL obj2")
-	if _Quest.quest_status("q_demo_welcome") == _Quest.STATUS_COMPLETED:
-		ok = false
-		lines.append("FAIL completed too early")
-	if str(_Quest.first_open_objective("q_demo_welcome").get("guide_key", "")) != "q_demo_welcome.guide3":
-		ok = false
-		lines.append("FAIL expect guide3")
-	else:
-		lines.append("obj2 done, need turn-in")
-
-	## 6) Turn-in
+		lines.append("FAIL church dialog hook")
 	var gold_before: int = int(g.gold)
-	g.notify_interact("demo_cat")
-	if g.active_dialog_id != "dlg_demo_cat_turnin":
+	g.begin_story_dialog("king_church_01")
+	for _i in 3:
+		g.dialog_advance()
+	if not g.quest_claim_open or _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_CLAIMABLE:
 		ok = false
-		lines.append("FAIL turn-in dialog")
-	g.dialog_advance()
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_COMPLETED:
+		lines.append("FAIL claim popup status=%s open=%s" % [_Quest.quest_status("q_sudden_mission"), str(g.quest_claim_open)])
+	if int(g.gold) != gold_before:
 		ok = false
-		lines.append("FAIL not completed after turn-in")
-	if int(g.gold) < gold_before + 50:
+		lines.append("FAIL gold granted before claim")
+	g.claim_quest_reward()
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_COMPLETED:
 		ok = false
-		lines.append("FAIL reward gold")
+		lines.append("FAIL bishop did not complete the quest")
+	if int(g.gold) != gold_before + 100:
+		ok = false
+		lines.append("FAIL reward gold %d" % int(g.gold))
+	elif g.active_dialog_id != "king_bishop_01":
+		ok = false
+		lines.append("FAIL follow dialog %s" % g.active_dialog_id)
 	else:
-		lines.append("turn-in+rewards ok")
-
-	## 7) No re-offer after complete
-	g.notify_interact("demo_cat")
-	if g.quest_offer_open or g.active_dialog_id == "dlg_demo_cat_01":
+		lines.append("bishop complete +100 gold")
+	for _j in 10:
+		g.dialog_advance()
+	if not g.quest_offer_open:
 		ok = false
-		lines.append("FAIL re-offer after complete")
+		lines.append("FAIL border offer")
+	g.confirm_quest_offer()
+	if _Quest.quest_status("q_border_survey") != _Quest.STATUS_ACTIVE:
+		ok = false
+		lines.append("FAIL border quest")
+	if g.abandon_quest("q_border_survey"):
+		ok = false
+		lines.append("FAIL border should not abandon")
+	if not g.item_gain_open or g.item_count("shenmidesuigu") != 1:
+		ok = false
+		lines.append("FAIL bone item open=%s count=%d" % [str(g.item_gain_open), g.item_count("shenmidesuigu")])
+	else:
+		lines.append("border quest and bone ok")
+	g.close_item_gain()
+
+	g.notify_interact("town_lion")
+	if g.dialog_open or g.quest_offer_open:
+		ok = false
+		lines.append("FAIL lion offered again after complete")
 	else:
 		lines.append("no re-offer ok")
 
-	## 8) Abandon → dialog → offer again
-	g.reset_new_game()
-	g.leave_title()
-	g.notify_interact("demo_cat")
-	g.dialog_advance()
-	g.dialog_choice_cursor = 0
-	g.dialog_advance()
-	g.dialog_advance()
-	g.dialog_advance()
-	g.confirm_quest_offer()
-	g.abandon_quest("q_demo_welcome")
-	g.notify_interact("demo_cat")
-	if g.active_dialog_id != "dlg_demo_cat_01":
-		ok = false
-		lines.append("FAIL re-intro after abandon")
-	g.dialog_advance()
-	g.dialog_choice_cursor = 0
-	g.dialog_advance()
-	g.dialog_advance()
-	g.dialog_advance()
-	if not g.quest_offer_open:
-		ok = false
-		lines.append("FAIL re-offer after abandon dialog")
-	else:
-		g.confirm_quest_offer()
-		if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
-			ok = false
-			lines.append("FAIL re-accept")
-		else:
-			lines.append("abandon→re-dialog→offer ok")
-
-	## 9) Idle line on the live town cat, then a shop buy.
-	g.reset_new_game()
 	var cat = _talk_for(_Town.build(), "demo_cat")
 	if typeof(cat) == TYPE_DICTIONARY and str(cat.get("line", "")) != "":
 		g.show_dialog(str(cat.get("line")))
@@ -185,7 +139,7 @@ func _run() -> void:
 func _talk_for(town: Dictionary, npc_id: String):
 	var talks: Dictionary = town.get("talks", {})
 	for cell in talks:
-		var talk = talks[cell]
-		if typeof(talk) == TYPE_DICTIONARY and str(talk.get("npc_id", "")) == npc_id:
-			return talk
+		var row = talks[cell]
+		if typeof(row) == TYPE_DICTIONARY and str(row.get("npc_id", "")) == npc_id:
+			return row
 	return null

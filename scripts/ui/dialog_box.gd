@@ -1,6 +1,8 @@
 extends Control
-## Bottom dialog panel. The first speaker of a conversation stands on the left.
-## Each time the speaker changes, the portrait moves to the other side.
+## Bottom dialog panel.
+## Protagonist and NPC together: protagonist on the left, NPC on the right.
+## Only protagonists, or only NPCs: the side flips when the speaker changes.
+## One speaker for the whole conversation stays on the left.
 ## Plain chat: Z closes. Story: choices or Z to advance.
 
 

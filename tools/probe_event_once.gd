@@ -21,63 +21,54 @@ func _run() -> void:
 	var lines: PackedStringArray = []
 
 	g.reset_new_game()
-	g.notify_interact("demo_cat")
-	if g.quest_offer_open or g.active_dialog_id != "dlg_demo_cat_01":
+	g.set_flag("opening_king_scene", 1)
+	g.notify_interact("town_lion")
+	if g.quest_offer_open or g.active_dialog_id != "king_castle_01":
 		ok = false
-		lines.append("FAIL expect intro dialog first")
-	g.dialog_advance()
-	g.dialog_choice_cursor = 0
-	g.dialog_advance()
-	g.dialog_advance()
-	g.dialog_advance()
+		lines.append("FAIL expect castle dialog first")
+	for _i in 15:
+		g.dialog_advance()
 	if not g.quest_offer_open:
 		ok = false
 		lines.append("FAIL offer after dialog")
 	g.confirm_quest_offer()
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_ACTIVE:
 		ok = false
 		lines.append("FAIL start after confirm")
-	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1"):
-		ok = false
-		lines.append("FAIL obj1 on accept")
 	else:
 		lines.append("dialog→offer→confirm ok")
 
-	## Second interact while active not ready: no turn-in
-	g.notify_interact("demo_cat")
-	if g.active_dialog_id == "dlg_demo_cat_turnin":
+	var gold_before: int = int(g.gold)
+	g.begin_story_dialog("king_church_01")
+	for _church_i in 3:
+		g.dialog_advance()
+	if not g.quest_claim_open or int(g.gold) != gold_before:
 		ok = false
-		lines.append("FAIL turn-in before ready")
-
-	g.add_item("potion", 1)
-	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj2"):
+		lines.append("FAIL claim before reward")
+	g.claim_quest_reward()
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_COMPLETED:
 		ok = false
-		lines.append("FAIL obj2")
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+		lines.append("FAIL bishop complete")
+	elif int(g.gold) != gold_before + 100:
 		ok = false
-		lines.append("FAIL should stay active")
-
-	g.notify_interact("demo_cat")
-	if g.active_dialog_id != "dlg_demo_cat_turnin":
+		lines.append("FAIL reward gold")
+	elif g.active_dialog_id != "king_bishop_01":
 		ok = false
-		lines.append("FAIL turn-in dialog")
-	g.close_dialog()
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_COMPLETED:
-		ok = false
-		lines.append("FAIL complete after turn-in")
+		lines.append("FAIL follow dialog")
 	else:
-		lines.append("turn-in complete ok")
+		lines.append("bishop complete ok")
+	g.close_dialog()
 
 	var snap: Dictionary = _Save.capture(null)
 	g.fired_events.clear()
 	g.story_flags.clear()
 	_Story.apply_snap(snap)
 	_Quest.apply_snap(snap)
-	if not g.has_fired_event("ev_demo_accepted") or not g.has_fired_event("ev_demo_potion_obj"):
+	if not g.has_fired_event("ev_king_baicai"):
 		ok = false
 		lines.append("FAIL restore fired_events")
-	g.notify_interact("demo_cat")
-	if g.quest_offer_open or g.active_dialog_id == "dlg_demo_cat_01":
+	g.notify_interact("town_lion")
+	if g.quest_offer_open or g.active_dialog_id == "king_castle_01":
 		ok = false
 		lines.append("FAIL re-intro after completed restore")
 	else:

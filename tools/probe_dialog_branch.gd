@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless: story dialog tree, choices, town cat talk hook.
+## Headless: castle main-quest dialog chain, and the cat no longer starts the demo quest.
 
 
 func _init() -> void:
@@ -21,102 +21,94 @@ func _run() -> void:
 	var lines: PackedStringArray = []
 
 	g.reset_new_game()
-	g.begin_story_dialog("dlg_demo_cat_01")
-	var ch: Array = _Dialog.visible_choices()
-	lines.append("start id=%s choices=%d" % [g.active_dialog_id, ch.size()])
-	if g.active_dialog_id != "dlg_demo_cat_01" or ch.size() != 2:
+	g.set_flag("opening_king_scene", 1)
+	g.begin_story_dialog("king_castle_01")
+	if g.active_dialog_id != "king_castle_01" or g.dialog_speaker != "town_lion" or g.dialog_expr != 0 or g.dialog_face_left:
 		ok = false
-		lines.append("FAIL start choices")
-	if g.dialog_speaker != "demo_cat" or g.dialog_expr != 0:
-		ok = false
-		lines.append("FAIL speaker/expr got %s / %d" % [g.dialog_speaker, g.dialog_expr])
-
-	## First Z only reveals the choices. Second Z picks the highlighted one.
-	g.dialog_advance()
-	if g.active_dialog_id != "dlg_demo_cat_01" or not g.dialog_choices_shown:
-		ok = false
-		lines.append("FAIL choices should appear before the jump")
-	g.dialog_advance()
-	lines.append("after choice0 id=%s" % g.active_dialog_id)
-	if g.active_dialog_id != "dlg_demo_cat_02a":
-		ok = false
-		lines.append("FAIL jump 02a")
+		lines.append("FAIL castle start %s %s %d left=%s" % [g.active_dialog_id, g.dialog_speaker, g.dialog_expr, str(g.dialog_face_left)])
 	if not _Dialog.visible_choices().is_empty():
 		ok = false
-		lines.append("FAIL 02a should have no choices")
-
-	## Linear next → 03
+		lines.append("FAIL castle line should have no choices")
 	g.dialog_advance()
-	lines.append("after next id=%s" % g.active_dialog_id)
-	if g.active_dialog_id != "dlg_demo_cat_03":
+	if g.active_dialog_id != "king_castle_02" or g.dialog_speaker != "party" or g.dialog_expr != 1 or not g.dialog_face_left:
 		ok = false
-		lines.append("FAIL next 03")
-
-	## Need quest active for talked event condition.
-	g.start_quest("q_demo_welcome")
-	g.dialog_advance()
-	lines.append("after finish open=%s flag=%d obj1=%s" % [
-		str(g.dialog_open),
-		g.get_flag("met_demo_npc"),
-		str(_Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1")),
-	])
-	if g.dialog_open:
-		ok = false
-		lines.append("FAIL should close")
-	if g.get_flag("met_demo_npc") != 1:
-		ok = false
-		lines.append("FAIL dialog_end flag")
-	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1"):
-		ok = false
-		lines.append("FAIL obj1")
-
-	## Second branch path.
-	g.reset_new_game()
-	g.begin_story_dialog("dlg_demo_cat_01")
-	g.dialog_advance()
-	g.dialog_choice_cursor = 1
-	g.dialog_advance()
-	if g.active_dialog_id != "dlg_demo_cat_02b":
-		ok = false
-		lines.append("FAIL jump 02b")
+		lines.append("FAIL castle 02 %s %s %d left=%s" % [g.active_dialog_id, g.dialog_speaker, g.dialog_expr, str(g.dialog_face_left)])
 	else:
-		lines.append("branch2 ok")
+		lines.append("castle chain step ok")
 
-	## Condition filter: inject a choice row check via story eval on known empty cond.
+	## Bishop opens on the NPC, then the protagonist. NPC stays right.
+	if g.dialog_open:
+		g.close_dialog()
+	g.begin_story_dialog("king_bishop_01")
+	if g.dialog_speaker != "town_baicai" or g.dialog_face_left:
+		ok = false
+		lines.append("FAIL bishop npc side %s left=%s" % [g.dialog_speaker, str(g.dialog_face_left)])
+	else:
+		g.dialog_advance()
+		if g.dialog_speaker != "party" or not g.dialog_face_left:
+			ok = false
+			lines.append("FAIL bishop party side %s left=%s" % [g.dialog_speaker, str(g.dialog_face_left)])
+		else:
+			lines.append("bishop sides ok")
+
+	## NPC-only beat alternates. One speaker stays left. Protagonist-only stays left.
+	if g.dialog_open:
+		g.close_dialog()
 	g.reset_new_game()
-	g.begin_story_dialog("dlg_demo_cat_01")
-	var before: int = _Dialog.visible_choices().size()
-	## No conditional rows in demo; ensure API stable.
-	if before != 2:
+	g.cutscene_open = true
+	g.prepare_dialog_cast(["town_bear", "town_dragon"])
+	g.show_dialog("a", "town_bear")
+	var gate_sides: Array = [g.dialog_face_left]
+	g.close_dialog()
+	g.show_dialog("b", "town_dragon")
+	gate_sides.append(g.dialog_face_left)
+	g.close_dialog()
+	g.show_dialog("c", "town_bear")
+	gate_sides.append(g.dialog_face_left)
+	g.close_dialog()
+	if gate_sides != [true, false, true]:
 		ok = false
-		lines.append("FAIL choice filter baseline")
+		lines.append("FAIL npc alternate %s" % str(gate_sides))
+	else:
+		lines.append("npc alternate ok")
+	g.prepare_dialog_cast(["party"])
+	g.show_dialog("h1", "party")
+	var hero_left := bool(g.dialog_face_left)
+	g.close_dialog()
+	g.show_dialog("h2", "party")
+	if not hero_left or not g.dialog_face_left:
+		ok = false
+		lines.append("FAIL solo hero %s %s" % [str(hero_left), str(g.dialog_face_left)])
+	else:
+		lines.append("solo hero ok")
+	g.cutscene_open = false
+	g.close_dialog()
+	g.show_dialog("shop", "town_tiger")
+	if not g.dialog_face_left:
+		ok = false
+		lines.append("FAIL single npc should be left")
+	else:
+		lines.append("single npc ok")
 
-	## Live Tiled town: cat is found by npc_id. dialog_id stays empty so a
-	## finished quest falls back to the idle line. The intro starts from the event table.
-	var town: Dictionary = _Town.build()
-	var talk = _talk_for(town, "demo_cat")
-	lines.append("town cat talk=%s" % str(talk))
-	if typeof(talk) != TYPE_DICTIONARY:
+	if g.dialog_open:
+		g.close_dialog()
+	g.reset_new_game()
+	g.notify_interact("demo_cat")
+	if g.dialog_open or g.quest_offer_open or _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_NONE:
 		ok = false
-		lines.append("FAIL cat talk dict")
-	elif str(talk.get("npc_id", "")) != "demo_cat" or str(talk.get("dialog_id", "")) != "":
+		lines.append("FAIL cat still starts a quest")
+	else:
+		lines.append("cat has no quest")
+
+	var talk = _talk_for(_Town.build(), "demo_cat")
+	if typeof(talk) != TYPE_DICTIONARY or str(talk.get("npc_id", "")) != "demo_cat" or str(talk.get("dialog_id", "")) != "":
 		ok = false
-		lines.append("FAIL cat hook ids")
+		lines.append("FAIL cat idle hook")
 	elif str(talk.get("line", "")) == "":
 		ok = false
 		lines.append("FAIL cat idle line")
-
-	## Interact opens the intro. The quest stays unaccepted until the player confirms.
-	g.reset_new_game()
-	g.notify_interact("demo_cat")
-	if _Quest.quest_status("q_demo_welcome") == _Quest.STATUS_ACTIVE:
-		ok = false
-		lines.append("FAIL interact quest")
-	if g.active_dialog_id != "dlg_demo_cat_01":
-		ok = false
-		lines.append("FAIL interact dialog")
 	else:
-		lines.append("interact hook ok")
+		lines.append("cat idle hook ok")
 
 	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
 	for line in lines:
@@ -127,7 +119,7 @@ func _run() -> void:
 func _talk_for(town: Dictionary, npc_id: String):
 	var talks: Dictionary = town.get("talks", {})
 	for cell in talks:
-		var talk = talks[cell]
-		if typeof(talk) == TYPE_DICTIONARY and str(talk.get("npc_id", "")) == npc_id:
-			return talk
+		var row = talks[cell]
+		if typeof(row) == TYPE_DICTIONARY and str(row.get("npc_id", "")) == npc_id:
+			return row
 	return null

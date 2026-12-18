@@ -27,30 +27,27 @@ func _run() -> void:
 	var lines: PackedStringArray = []
 
 	g.reset_new_game()
-	lines.append("fresh flag met_demo_npc=%d" % g.get_flag("met_demo_npc"))
-	if g.get_flag("met_demo_npc") != 0:
+	lines.append("fresh flag opening_king_scene=%d" % g.get_flag("opening_king_scene"))
+	if g.get_flag("opening_king_scene") != 0:
 		ok = false
 		lines.append("FAIL default flag")
 
-	g.set_flag("met_demo_npc", 1)
-	if not g.start_quest("q_demo_welcome"):
+	g.set_flag("opening_king_scene", 1)
+	if not g.start_quest("q_sudden_mission"):
 		ok = false
 		lines.append("FAIL start_quest")
-	if not g.track_quest("q_demo_welcome"):
+	if not g.track_quest("q_sudden_mission"):
 		ok = false
 		lines.append("FAIL track_quest")
-	if not g.complete_quest_obj("q_demo_welcome_obj1"):
-		ok = false
-		lines.append("FAIL complete_obj1")
-	g.mark_event_fired("ev_demo_offer_quest")
+	g.mark_event_fired("ev_king_baicai")
 
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_ACTIVE:
 		ok = false
 		lines.append("FAIL status active")
-	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1"):
+	if _Quest.is_objective_done("q_sudden_mission", "q_sudden_mission_obj1"):
 		ok = false
-		lines.append("FAIL obj1 done")
-	if not g.has_fired_event("ev_demo_offer_quest"):
+		lines.append("FAIL obj1 should still be open")
+	if not g.has_fired_event("ev_king_baicai"):
 		ok = false
 		lines.append("FAIL fired event set")
 	if g.tracked_quests.size() != 1:
@@ -58,10 +55,10 @@ func _run() -> void:
 		lines.append("FAIL tracked size")
 
 	## Condition parser smoke.
-	if not _Story.eval_condition("flag:met_demo_npc=1"):
+	if not _Story.eval_condition("flag:opening_king_scene=1"):
 		ok = false
 		lines.append("FAIL cond flag")
-	if not _Story.eval_condition("quest:q_demo_welcome=active"):
+	if not _Story.eval_condition("quest:q_sudden_mission=active"):
 		ok = false
 		lines.append("FAIL cond quest")
 	g.inventory["potion"] = 4
@@ -84,38 +81,38 @@ func _run() -> void:
 		lines.append("FAIL capture tracked")
 
 	## Clear runtime then restore story/quest slices (avoid goto_map in headless).
-	g.set_flag("met_demo_npc", 0)
+	g.set_flag("opening_king_scene", 0)
 	_Quest.clear_all()
 	g.fired_events.clear()
-	if g.get_flag("met_demo_npc") != 0 or g.has_fired_event("ev_demo_offer_quest"):
+	if g.get_flag("opening_king_scene") != 0 or g.has_fired_event("ev_king_baicai"):
 		ok = false
 		lines.append("FAIL clear before apply")
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_NONE:
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_NONE:
 		ok = false
 		lines.append("FAIL quest cleared")
 
 	_Story.apply_snap(snap)
 	_Quest.apply_snap(snap)
 	lines.append("restored flag=%d fired=%s status=%s tracked=%d obj1=%s" % [
-		g.get_flag("met_demo_npc"),
-		str(g.has_fired_event("ev_demo_offer_quest")),
-		_Quest.quest_status("q_demo_welcome"),
+		g.get_flag("opening_king_scene"),
+		str(g.has_fired_event("ev_king_baicai")),
+		_Quest.quest_status("q_sudden_mission"),
 		g.tracked_quests.size(),
-		str(_Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1")),
+		str(_Quest.is_objective_done("q_sudden_mission", "q_sudden_mission_obj1")),
 	])
-	if g.get_flag("met_demo_npc") != 1:
+	if g.get_flag("opening_king_scene") != 1:
 		ok = false
 		lines.append("FAIL restore flag")
-	if not g.has_fired_event("ev_demo_offer_quest"):
+	if not g.has_fired_event("ev_king_baicai"):
 		ok = false
 		lines.append("FAIL restore fired")
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ACTIVE:
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_ACTIVE:
 		ok = false
 		lines.append("FAIL restore quest")
-	if not _Quest.is_objective_done("q_demo_welcome", "q_demo_welcome_obj1"):
+	if _Quest.is_objective_done("q_sudden_mission", "q_sudden_mission_obj1"):
 		ok = false
-		lines.append("FAIL restore obj1")
-	if g.tracked_quests.size() != 1 or str(g.tracked_quests[0]) != "q_demo_welcome":
+		lines.append("FAIL restore obj1 should stay open")
+	if g.tracked_quests.size() != 1 or str(g.tracked_quests[0]) != "q_sudden_mission":
 		ok = false
 		lines.append("FAIL restore tracked")
 
@@ -123,41 +120,49 @@ func _run() -> void:
 	_Story.apply_snap({"gold": 1})
 	_Quest.apply_snap({"gold": 1})
 	lines.append("legacy empty ok flag_default=%d quests=%d" % [
-		g.get_flag("met_demo_npc"),
+		g.get_flag("opening_king_scene"),
 		g.quest_log.size(),
 	])
 
-	## Completing last objective completes quest and untracks.
+	## The only objective completes the quest and untracks.
 	g.reset_new_game()
-	g.start_quest("q_demo_welcome")
-	g.track_quest("q_demo_welcome")
-	g.complete_quest_obj("q_demo_welcome_obj1")
-	g.complete_quest_obj("q_demo_welcome_obj2")
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_COMPLETED:
+	g.start_quest("q_sudden_mission")
+	g.track_quest("q_sudden_mission")
+	g.complete_quest_obj("q_sudden_mission_obj1")
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_CLAIMABLE:
+		ok = false
+		lines.append("FAIL quest should wait for the claim popup")
+	if not g.quest_claim_open:
+		ok = false
+		lines.append("FAIL claim popup")
+	var gold_before_claim: int = int(g.gold)
+	g.claim_quest_reward()
+	if int(g.gold) != gold_before_claim + 100:
+		ok = false
+		lines.append("FAIL claim gold")
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_COMPLETED:
 		ok = false
 		lines.append("FAIL auto complete quest")
 	if g.tracked_quests.size() != 0:
 		ok = false
 		lines.append("FAIL auto untrack")
+	if g.track_quest("q_sudden_mission"):
+		ok = false
+		lines.append("FAIL track completed")
 
-	## Abandon only when allowed + active.
+	## Main quest cannot be abandoned.
 	g.reset_new_game()
-	g.start_quest("q_demo_welcome")
-	g.track_quest("q_demo_welcome")
-	if not g.abandon_quest("q_demo_welcome"):
+	g.start_quest("q_sudden_mission")
+	g.track_quest("q_sudden_mission")
+	if g.abandon_quest("q_sudden_mission"):
 		ok = false
-		lines.append("FAIL abandon")
-	if _Quest.quest_status("q_demo_welcome") != _Quest.STATUS_ABANDONED:
+		lines.append("FAIL main quest should not abandon")
+	if _Quest.quest_status("q_sudden_mission") != _Quest.STATUS_ACTIVE:
 		ok = false
-		lines.append("FAIL abandoned status")
-	if g.tracked_quests.size() != 0:
+		lines.append("FAIL abandon should leave active")
+	if g.tracked_quests.size() != 1:
 		ok = false
-		lines.append("FAIL abandon untrack")
-
-	## Cannot track completed / abandoned.
-	if g.track_quest("q_demo_welcome"):
-		ok = false
-		lines.append("FAIL track abandoned")
+		lines.append("FAIL abandon should keep tracking")
 
 	print("RESULT: %s" % ("PASS" if ok else "FAIL"))
 	for line in lines:
