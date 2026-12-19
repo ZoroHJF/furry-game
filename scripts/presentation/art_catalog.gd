@@ -87,7 +87,14 @@ static func walk_prefix(member_id: String) -> String:
 
 static func walk_frame_paths(member_id: String) -> Dictionary:
 	## { "down": [path, ...], "up": ..., "right": ..., "left": ... }
-	var prefix := walk_prefix(member_id)
+	## Party ids stay on the hero sheets. Anyone else uses npc/walk only.
+	## A missing sheet is empty, so an unknown id does not borrow zoro.
+	if member_id in ["zoro", "ray", "shadow"]:
+		return _hero_walk_frame_paths(walk_prefix(member_id))
+	return _npc_walk_frame_paths(member_id)
+
+
+static func _hero_walk_frame_paths(prefix: String) -> Dictionary:
 	var out: Dictionary = {}
 	for dir in _WALK_DIRS:
 		var six: Array = []
@@ -101,6 +108,26 @@ static func walk_frame_paths(member_id: String) -> Dictionary:
 		for suf in _WALK_SUFFIXES:
 			frames.append("%s%s-%s%s.png" % [HERO_DIR, prefix, dir, suf])
 		out[dir] = frames
+	return out
+
+
+static func _npc_walk_frame_paths(actor_id: String) -> Dictionary:
+	## Consecutive "{id}-{dir}-00.png" frames under npc/walk. Stop at the first gap.
+	if actor_id == "":
+		return {}
+	var down0 := "%swalk/%s-down-00.png" % [NPC_DIR, actor_id]
+	if not _exists(down0):
+		return {}
+	var out: Dictionary = {}
+	for dir in _WALK_DIRS:
+		var frames: Array = []
+		for i in 32:
+			var path := "%swalk/%s-%s-%02d.png" % [NPC_DIR, actor_id, dir, i]
+			if not _exists(path):
+				break
+			frames.append(path)
+		if not frames.is_empty():
+			out[dir] = frames
 	return out
 
 
@@ -120,6 +147,43 @@ static func dialog_portrait_file(actor_id: String, expr: int = 0) -> String:
 		if zero != "":
 			return zero
 	return _portrait_plain_or_first(actor_id)
+
+
+## Nose direction of the drawn dialog bust. One row per character.
+## A key like "shadow_4" overrides that expression only.
+## Missing ids face the camera and are not mirrored.
+const PORTRAIT_LOOK := {
+	"zoro": "right",
+	"ray": "right",
+	"shadow": "right",
+	"town_baicai": "right",
+	"town_bear": "right",
+	"town_bull": "right",
+	"town_dog": "right",
+	"town_dragon": "right",
+	"town_fox": "right",
+	"town_lion": "right",
+	"town_panther": "right",
+	"town_shark": "right",
+	"town_tiger": "right",
+}
+
+
+static func portrait_should_flip(actor_id: String, expr: int, on_left: bool) -> bool:
+	## The left bust should look right, toward the text. The right bust looks left.
+	var look := _portrait_look(actor_id, expr)
+	if look == "right":
+		return not on_left
+	if look == "left":
+		return on_left
+	return false
+
+
+static func _portrait_look(actor_id: String, expr: int) -> String:
+	var specific := "%s_%d" % [actor_id, expr]
+	if PORTRAIT_LOOK.has(specific):
+		return str(PORTRAIT_LOOK[specific])
+	return str(PORTRAIT_LOOK.get(actor_id, ""))
 
 
 static func _portrait_numbered(actor_id: String, n: int) -> String:
@@ -159,6 +223,7 @@ static func card_avatar_path(member_id: String) -> String:
 
 
 static func bust_path(member_id: String) -> String:
+	## Square face crop source (battle cards, shop revive, dialog fallback).
 	match member_id:
 		"ray":
 			return HERO_DIR + "ray-bust.png"
@@ -166,6 +231,17 @@ static func bust_path(member_id: String) -> String:
 			return HERO_DIR + "shadow-bust.png"
 		_:
 			return HERO_DIR + "zoro-bust.png"
+
+
+static func figure_path(member_id: String) -> String:
+	## Full front portrait for the party center and the gear doll.
+	match member_id:
+		"ray":
+			return HERO_DIR + "ray-figure.png"
+		"shadow":
+			return HERO_DIR + "shadow-figure.png"
+		_:
+			return HERO_DIR + "zoro-figure.png"
 
 
 static func battle_art_path(member_id: String) -> String:

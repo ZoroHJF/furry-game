@@ -9,6 +9,7 @@ const _WalkAnimator = preload("res://scripts/presentation/walk_animator.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
 const _Art = preload("res://scripts/presentation/art_catalog.gd")
 const DayNight = preload("res://scripts/presentation/day_night.gd")
+const _Opening = preload("res://scripts/story/opening_gate.gd")
 ## Cells between party members along the trail. Old ~3-tile sprites used 3.
 ## 64×64 walk art is about 2 tiles tall, so 2 keeps a small gap without overlap.
 const FOLLOW_GAP := 2
@@ -20,6 +21,10 @@ const BGM_BY_MAP := {
 	"east": "res://assets/audio/bgm/east.mp3",
 }
 const TITLE_BGM := "res://assets/audio/bgm/index.mp3"
+## Town track from the hut-exit gate scene until that snake is defeated.
+const OPENING_TOWN_BGM := "res://assets/audio/bgm/open.mp3"
+## Multiply on map art only. Lights and the day/night canvas stay outside it.
+const OPENING_GLOOM := Color(0.55, 0.42, 0.72)
 
 @onready var ground_layer: TileMapLayer = $Ground
 @onready var ground_royal: TileMapLayer = $GroundRoyal
@@ -57,6 +62,10 @@ var _bgm_player: AudioStreamPlayer = null
 var _bgm_path: String = ""
 ## Talk NPCs only. Each entry is {sprite, t}. The anchor stays on the foot.
 var _npc_bobs: Array = []
+## Anchors that have a real walk cycle. Static NPCs stay in _npc_bobs.
+var _npc_walk: Dictionary = {}
+## At most two red marks on cells the sore player just left.
+var _sore_prints: Array = []
 ## Tile layers that must Y-sort with the player (walls/faces). Parent: Entities.
 const TILED_OCCLUSION_LAYERS := {
 	"wall": true,
@@ -87,6 +96,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_tick_npc_idle(delta)
+	_tick_npc_walk(delta)
 	_update_follower_poses()
 	_atmosphere_tick += delta
 	if _atmosphere_tick >= ATMOSPHERE_REFRESH_SEC:
@@ -94,9 +104,47 @@ func _process(delta: float) -> void:
 		_apply_atmosphere()
 
 
+func map_bgm_path() -> String:
+	## Title plays index. Rooms have no entry, so they keep whatever is already playing.
+	if Game.title_open:
+		return TITLE_BGM
+	var map := str(Game.map_id)
+	if map == "town" and _town_opening_bgm():
+		return OPENING_TOWN_BGM
+	return str(BGM_BY_MAP.get(map, ""))
+
+
+func _town_opening_bgm() -> bool:
+	## Starts when leave_room arms the gate scene. Stays on through saves,
+	## indoor visits, and a trip to the east map, until this fixed fight is won.
+	if Game.is_fixed_cleared("town", _Opening.MONSTER_CELL):
+		return false
+	if Game.opening_gate_pending:
+		return true
+	if int(Game.get_flag(_Opening.FLAG_GATE)) == 1:
+		return true
+	## Pending is cleared when the walk starts; the flag is written when it ends.
+	return Game.cutscene_open
+
+
+func _opening_gloom_active() -> bool:
+	return str(Game.map_id) == "town" and _town_opening_bgm()
+
+
+func _apply_opening_gloom() -> void:
+	## Darken ground, buildings and actors. PointLight2D lives on TiledLights,
+	## so lamp color and the clock-driven energy table are left alone.
+	var tint := OPENING_GLOOM if _opening_gloom_active() else Color.WHITE
+	ground_layer.modulate = tint
+	ground_royal.modulate = tint
+	wild_fill.modulate = tint
+	entities.modulate = tint
+	if _tiled_root != null and is_instance_valid(_tiled_root):
+		_tiled_root.modulate = tint
+
+
 func _play_current_bgm() -> void:
-	## Title screen plays index; maps without an entry (rooms) keep the current track.
-	var path: String = TITLE_BGM if Game.title_open else str(BGM_BY_MAP.get(str(Game.map_id), ""))
+	var path := map_bgm_path()
 	if path == "" or path == _bgm_path:
 		return
 	var stream: AudioStream = load(path)
@@ -113,6 +161,7 @@ func _play_current_bgm() -> void:
 func _reload() -> void:
 	# Entities wipe frees follower nodes; only drop the lookup table here.
 	_followers.clear()
+	clear_sore_prints()
 	_sealed_prev.clear()
 	_clear_entities_except_player()
 	_data = Game.build_map(Game.map_id)
@@ -160,6 +209,7 @@ func _reload() -> void:
 	_seed_follow()
 	_sync_followers()
 	_apply_atmosphere()
+	_apply_opening_gloom()
 	_play_current_bgm()
 	_update_debug(spawn)
 	if hint_label:
@@ -174,6 +224,9 @@ func _reload() -> void:
 
 func _on_minotaur_cleared() -> void:
 	## Victory of a fixed fight. The signal name is older than the town gate.
+	## The town snake's win switches open.mp3 back to main_town immediately.
+	_play_current_bgm()
+	_apply_opening_gloom()
 	var cell: Vector2i = Game.battle_fixed_cell
 	var map := str(Game.battle_fixed_map)
 	if map == "" or cell.x < 0:
@@ -200,6 +253,39 @@ func on_player_step_finished(from_cell: Vector2i, dir: String) -> void:
 	_follow_trail.push_front({"x": from_cell.x, "y": from_cell.y, "dir": dir})
 	if _follow_trail.size() > FOLLOW_MAX:
 		_follow_trail.resize(FOLLOW_MAX)
+	if Game.cutscene_open:
+		return
+	if Game.get_flag("house_sore") == 1:
+		_drop_sore_print(from_cell)
+		Game.note_house_limp_step()
+	elif not _sore_prints.is_empty():
+		clear_sore_prints()
+
+
+func clear_sore_prints() -> void:
+	for node in _sore_prints:
+		if is_instance_valid(node):
+			node.queue_free()
+	_sore_prints.clear()
+
+
+func _drop_sore_print(cell: Vector2i) -> void:
+	var mark := Polygon2D.new()
+	mark.name = "SorePrint"
+	var pts := PackedVector2Array()
+	for i in 10:
+		var a := TAU * float(i) / 10.0
+		pts.append(Vector2(cos(a) * 6.0, sin(a) * 3.0))
+	mark.polygon = pts
+	mark.color = Color(0.72, 0.08, 0.1, 0.9)
+	mark.position = npc_foot(cell) + Vector2(0, -8)
+	mark.z_index = 0
+	entities.add_child(mark)
+	_sore_prints.append(mark)
+	while _sore_prints.size() > 2:
+		var old = _sore_prints.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
 
 
 func on_player_cell(cell: Vector2i) -> void:
@@ -210,16 +296,26 @@ func on_player_cell(cell: Vector2i) -> void:
 		Game.enter_room(_doors[cell], cell)
 		return
 	if _warps.has(cell):
-		if _blocked_east_warp(_warps[cell]):
-			_refuse_east_exit()
-			return
-		_trigger_warp(_warps[cell])
+		_consume_warp(_warps[cell])
 		return
 	_try_random_encounter(cell)
 
 
-func _blocked_east_warp(w: Dictionary) -> bool:
-	return str(w.get("map", "")) == "east" and Game.town_east_locked()
+func _consume_warp(w: Dictionary) -> void:
+	## Story can hold the tile: play a line first, or turn the player around.
+	match Game.field_warp_hold(str(w.get("map", ""))):
+		"castle_bye":
+			Game.begin_story_dialog("journey_bye_01")
+			if not Game.dialog_open:
+				_trigger_warp(w)
+		"east_lock":
+			_refuse_east_exit()
+		"journey_gate":
+			Game.begin_story_dialog("journey_gate_01")
+			if not Game.dialog_open:
+				_trigger_warp(w)
+		_:
+			_trigger_warp(w)
 
 
 func _refuse_east_exit() -> void:
@@ -234,11 +330,12 @@ func _refuse_east_exit() -> void:
 		player.script_step(back)
 	if Game.dialog_open:
 		return
-	var node: Dictionary = _GameData.dialog_by_id("king_east_01")
-	var key := str(node.get("text_key", "king_east_01"))
+	var line_id := Game.east_lock_dialog_id()
+	var node: Dictionary = _GameData.dialog_by_id(line_id)
+	var key := str(node.get("text_key", line_id))
 	var text := str(_GameData.story_dialog_text(key))
 	if text == "":
-		push_warning("East gate line missing: king_east_01")
+		push_warning("East gate line missing: %s" % line_id)
 		return
 	Game.show_dialog(text, str(node.get("speaker", "party")), int(node.get("expr", 0)))
 
@@ -472,10 +569,8 @@ func try_interact(from: Vector2i, facing: String) -> void:
 		return
 	# Standing on exit warp tile and pressing Z also leaves (indoor).
 	if _warps.has(from):
-		if _blocked_east_warp(_warps[from]):
-			_refuse_east_exit()
-			return
-		_trigger_warp(_warps[from])
+		_consume_warp(_warps[from])
+		return
 
 
 func _handle_talk(talk) -> void:
@@ -1022,14 +1117,21 @@ func _prop_default_scale_h(visual_or_path: String) -> float:
 
 func _spawn_npcs(npcs: Array) -> void:
 	_npc_bobs.clear()
+	_npc_walk.clear()
 	for n in npcs:
+		var cell := Vector2i(int(n.x), int(n.y))
+		var nid := str(n.get("npc_id", ""))
+		## Already recruited heroes are party members, not room fixtures.
+		if nid != "" and Game.party.has(nid):
+			set_cell_solid(cell, false)
+			_talks.erase(cell)
+			continue
 		## Anchor stays on the foot so Y-sort and map_cell do not bob.
 		var anchor := Node2D.new()
-		var foot := npc_foot(Vector2i(int(n.x), int(n.y)))
+		var foot := npc_foot(cell)
 		anchor.position = foot
-		anchor.set_meta("map_cell", Vector2i(int(n.x), int(n.y)))
+		anchor.set_meta("map_cell", cell)
 		anchor.set_meta("facing", "down")
-		var nid := str(n.get("npc_id", ""))
 		if nid != "":
 			anchor.set_meta("npc_id", nid)
 			anchor.name = "Npc_" + nid
@@ -1038,18 +1140,9 @@ func _spawn_npcs(npcs: Array) -> void:
 		var entry: Dictionary = n.duplicate()
 		if str(entry.get("monster_id", "")) == "" and str(entry.get("visual_kind", "")) == "":
 			entry["visual_kind"] = "npc"
-		spr.texture = _Art.map_entry_texture(entry)
-		spr.centered = true
-		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		if spr.texture:
-			var target_h: float = float(n.get("scale_h", 56.0))
-			var s := minf(1.0, target_h / float(spr.texture.get_height()))
-			spr.scale = Vector2(s, s)
-			spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
-		spr.z_index = 0
+		_place_npc_sprite(anchor, spr, entry, false)
 		anchor.add_child(spr)
 		entities.add_child(anchor)
-		_npc_bobs.append({"sprite": spr, "t": 0.0})
 
 
 func _tick_npc_idle(delta: float) -> void:
@@ -1080,6 +1173,61 @@ func _tick_npc_idle(delta: float) -> void:
 		i -= 1
 
 
+func _tick_npc_walk(delta: float) -> void:
+	var gone: Array = []
+	for key in _npc_walk.keys():
+		var anchor: Node2D = key
+		if not is_instance_valid(anchor) or anchor.is_queued_for_deletion():
+			gone.append(anchor)
+			continue
+		var anim = _npc_walk[anchor]
+		if anchor.has_meta("npc_walking"):
+			anim.tick(delta, Game.WALK_FRAME_SEC)
+		elif anchor.has_meta("npc_hold_still"):
+			var held := anchor.get_node_or_null("Sprite") as Sprite2D
+			if held != null:
+				held.position.y = 0.0
+		else:
+			anim.tick_idle(delta)
+	for anchor in gone:
+		_npc_walk.erase(anchor)
+
+
+func _place_npc_sprite(anchor: Node2D, spr: Sprite2D, entry: Dictionary, require_picture: bool) -> bool:
+	## Walk frames use the party foot line. Everyone else keeps the static picture.
+	spr.centered = true
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.z_index = 0
+	if _try_bind_npc_walk(anchor, spr, entry):
+		return true
+	spr.texture = _Art.map_entry_texture(entry)
+	if spr.texture == null:
+		return not require_picture
+	var target_h: float = float(entry.get("scale_h", 56.0))
+	var s := minf(1.0, target_h / float(spr.texture.get_height()))
+	spr.scale = Vector2(s, s)
+	spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
+	_npc_bobs.append({"sprite": spr, "t": 0.0})
+	return true
+
+
+func _try_bind_npc_walk(anchor: Node2D, spr: Sprite2D, entry: Dictionary) -> bool:
+	var walk_id := str(entry.get("visual", ""))
+	if walk_id == "":
+		walk_id = str(entry.get("npc_id", ""))
+	if walk_id == "":
+		return false
+	var paths: Dictionary = _Art.walk_frame_paths(walk_id)
+	var down: Array = paths.get("down", [])
+	if down.is_empty():
+		return false
+	var anim = _WalkAnimator.new()
+	anim.bind(spr)
+	anim.load_member(walk_id)
+	_npc_walk[anchor] = anim
+	return true
+
+
 func spawn_field_actor(n: Dictionary) -> Node2D:
 	## One map actor at a foot cell. Used for cutscene appearances such as the gate snake.
 	var cell := Vector2i(int(n.x), int(n.y))
@@ -1096,21 +1244,13 @@ func spawn_field_actor(n: Dictionary) -> Node2D:
 	var entry: Dictionary = n.duplicate()
 	if str(entry.get("monster_id", "")) == "" and str(entry.get("visual_kind", "")) == "":
 		entry["visual_kind"] = "npc"
-	spr.texture = _Art.map_entry_texture(entry)
-	if spr.texture == null:
+	if not _place_npc_sprite(anchor, spr, entry, true):
+		_npc_walk.erase(anchor)
 		anchor.free()
 		return null
-	spr.centered = true
-	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var target_h: float = float(n.get("scale_h", 56.0))
-	var s := minf(1.0, target_h / float(spr.texture.get_height()))
-	spr.scale = Vector2(s, s)
-	spr.offset = Vector2(0, -spr.texture.get_height() * 0.5)
-	spr.z_index = 0
 	anchor.add_child(spr)
 	entities.add_child(anchor)
 	set_cell_solid(cell, true)
-	_npc_bobs.append({"sprite": spr, "t": 0.0})
 	return anchor
 
 
@@ -1237,9 +1377,36 @@ func set_npc_hold_still(anchor: Node2D, hold: bool) -> void:
 
 
 func set_npc_facing(anchor: Node2D, facing: String) -> void:
-	## These NPCs only have a standing picture. Keep the direction for a later walk cycle.
+	if anchor == null:
+		return
 	var face := facing if facing in ["up", "down", "left", "right"] else "down"
 	anchor.set_meta("facing", face)
+	if not _npc_walk.has(anchor):
+		return
+	var anim = _npc_walk[anchor]
+	var prev := str(anim.facing)
+	anim.set_facing(face)
+	if face != prev:
+		anim.reset_cycle()
+	if not anchor.has_meta("npc_walking"):
+		anim.apply_idle()
+
+
+func begin_npc_step(anchor: Node2D) -> void:
+	## One grid step of the cutscene slide. Static pictures ignore this.
+	if anchor == null or not is_instance_valid(anchor) or not _npc_walk.has(anchor):
+		return
+	anchor.set_meta("npc_walking", true)
+	_npc_walk[anchor].resume_walk(Game.WALK_FRAME_SEC)
+
+
+func end_npc_step(anchor: Node2D) -> void:
+	if anchor == null or not is_instance_valid(anchor):
+		return
+	if anchor.has_meta("npc_walking"):
+		anchor.remove_meta("npc_walking")
+	if _npc_walk.has(anchor):
+		_npc_walk[anchor].apply_idle()
 
 
 func _spawn_tall_grass() -> void:

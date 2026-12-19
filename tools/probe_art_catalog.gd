@@ -19,6 +19,10 @@ func _run() -> void:
 		if art.load_texture(bust) == null:
 			push_error("missing bust %s -> %s" % [id, bust])
 			ok = false
+		var figure: String = art.figure_path(id)
+		if art.load_texture(figure) == null:
+			push_error("missing figure %s -> %s" % [id, figure])
+			ok = false
 		var battle: String = art.battle_art_path(id)
 		if art.load_texture(battle) == null:
 			push_error("missing battle art %s -> %s" % [id, battle])
@@ -39,6 +43,24 @@ func _run() -> void:
 			elif list[0] == null:
 				push_error("walk frame 0 null for %s %s" % [id, dir])
 				ok = false
+
+	if art.portrait_should_flip("zoro", 1, true):
+		push_error("zoro on the left should keep the drawn right-facing bust")
+		ok = false
+	if not art.portrait_should_flip("zoro", 1, false):
+		push_error("zoro on the right should flip toward the text")
+		ok = false
+	if art.portrait_should_flip("town_tiger2", 0, false):
+		push_error("front-facing town_tiger2 should not flip")
+		ok = false
+	if art.portrait_should_flip("town_nobody", 0, false):
+		push_error("unknown portrait should not flip")
+		ok = false
+
+	var stranger: Dictionary = art.walk_frame_paths("town_nobody")
+	if not stranger.is_empty():
+		push_error("unknown id borrowed walk frames: %s" % str(stranger.keys()))
+		ok = false
 
 	var mon: String = art.monster_art_path("minotaur")
 	if art.load_texture(mon) == null:

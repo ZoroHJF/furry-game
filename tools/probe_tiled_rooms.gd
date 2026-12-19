@@ -72,6 +72,29 @@ func _run() -> void:
 			ok = false
 			lines.append("FAIL shop clerk open")
 
+	var house: Dictionary = RoomData.build("house1")
+	var shadow_ok := false
+	for raw in house.get("npcs", []):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var npc: Dictionary = raw
+		if str(npc.get("npc_id", "")) == "shadow" and int(npc.get("x", -1)) == 9 and int(npc.get("y", -1)) == 2:
+			shadow_ok = true
+	if not shadow_ok:
+		ok = false
+		lines.append("FAIL house1 shadow at 9,2")
+	else:
+		var solid: Array = house.get("solid", [])
+		if solid.size() <= 2 or not bool(solid[2][9]):
+			ok = false
+			lines.append("FAIL house1 shadow cell not solid")
+		var talks: Dictionary = house.get("talks", {})
+		if not talks.has(Vector2i(9, 2)):
+			ok = false
+			lines.append("FAIL house1 shadow has no talk cell")
+		else:
+			lines.append("house1 shadow npc_id=shadow cell=9,2")
+
 	for L in lines:
 		print(L)
 	print("RESULT: %s" % ("PASS" if ok else "FAIL"))

@@ -188,6 +188,9 @@ static func _run_action(action: String, _ctx: Dictionary) -> void:
 	if action.begins_with("track_quest:"):
 		_quest().track_quest(action.substr(12).strip_edges())
 		return
+	if action.begins_with("join_party:"):
+		g.join_party(action.substr(11).strip_edges())
+		return
 	if action.begins_with("give_item:"):
 		var body2 := action.substr(10)
 		var id := body2
@@ -202,6 +205,9 @@ static func _run_action(action: String, _ctx: Dictionary) -> void:
 		return
 	if action.begins_with("start_dialog:"):
 		g.begin_story_dialog(action.substr(13).strip_edges())
+		return
+	if action.begins_with("play_cutscene:"):
+		g._cutscene_call("play_" + action.substr(14).strip_edges())
 		return
 	if action.begins_with("open_shop:"):
 		g.open_menu_screen(action.substr(10).strip_edges())

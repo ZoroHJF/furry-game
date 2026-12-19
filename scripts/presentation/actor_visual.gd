@@ -67,8 +67,8 @@ static func bust_atlas_for(member_id: String) -> AtlasTexture:
 
 
 static func bust_texture_for(member_id: String) -> Texture2D:
-	## Full front portrait (assets/*-bust.png), no crop — party figure / gear doll.
-	return _Art.load_texture(_Art.bust_path(member_id))
+	## Full front portrait (assets/*-figure.png), no crop — party figure / gear doll.
+	return _Art.load_texture(_Art.figure_path(member_id))
 
 
 static func battle_texture_for(member_id: String) -> Texture2D:

@@ -43,7 +43,7 @@
 - 任务奖励列（数值表「任务」）：`奖励金币` / `奖励经验` / `奖励道具`（格式 `potion:1;qiaokeli:2`）→ `reward_gold` / `reward_exp` / `reward_items`。目标全部完成时不立刻发放。任务状态先变成 `claimable`，弹出「任务完成」窗，上面写任务名和具体奖励，只有「领取奖励」一个按钮。点击后才发放奖励、状态改为 `completed`，并触发 `quest_status`。所有任务都走这个弹窗。
 - 事件触发首批：`dialog_end` / `battle_won` / `battle_lost` / `item_gained` / `quest_status` / `interact` / `enter_map`。
 - 事件模式：`once`（写入存档 `fired_events`）/ `repeat`。
-- 当前主线：`q_sudden_mission`（突然的使命）。击败主城土岩巨蟒后国王出场，城堡里对话结束才弹出接取。目标要在教堂菜单里选「对话」才结算，然后领取奖励。领取后接 `q_border_survey`（边境的调查），奖励和目标还空着。不可放弃。猫村民 `demo_cat` 仍在镇上，只留闲聊。
+- 当前主线：`q_sudden_mission`（突然的使命）。击败主城土岩巨蟒后国王出场，城堡里对话结束才弹出接取。目标要在教堂菜单里选「对话」才结算，然后领取奖励。领取后接 `q_border_survey`（边境的调查）。这条要持有 `canpodejiyi`（残破的记忆），再在教堂选「对话」交任务，奖励是小治疗药水×2、巧克力×1。领奖后接着播预言，结束时接 `q_depart_prep`（出发前的准备，与国王对话，金币 100）。城堡里和国王说完前两句就弹出领奖，领完继续后文，结束时接 `q_journey_1`（踏上旅途1/4，金币 50）。目标是走到南门通往东方的出口：踩上去先自言自语，领奖后再说快乐屋。从这条任务可以领奖开始，南门出口把人退回一格，并说「先放松一下吧」。这条任务进行中，第一次踩城堡出口会先播国王的「。。。」再回主城。主线都不可放弃。接取边境调查时仍给 `shenmidesuigu`（神秘的碎骨）。猫村民 `demo_cat` 仍在镇上，只留闲聊。领完踏上旅途后第一次进入 house1，会播快乐屋过场（`ev_house_shadow`，对话从 `house_meet_01` 起）。播完留下红脚印，教堂休息成功后消失；回到主城再走超过 20 格会说 `house_limp_01`。影子这次不加入小队。
 - 查询：`GameData.quest_by_id` / `objectives_of_quest` / `dialog_by_id` / `choices_of_dialog` / `events_for_trigger` / `story_flag_def` / `quest_text` / `story_dialog_text`。
 - 数值表「对话」列「表情」→ `dialogs.json` 的 `expr`（整数）。空或 `0` 是默认脸。编号含义不写进代码，由表自己定。例子：`1` 开心、`2` 悲伤、`3` 愤怒、`4` 疑惑。说话者填 `party` 时头像用出战名单第一人。一段对话里如果既有主角（`party` 或队员 id：`zoro` / `ray` / `shadow`）又有 NPC，主角的表情图固定在左，NPC 固定在右。只有主角，或只有 NPC 时，换一个说话者就换边；整段只有一个角色时都在左。剧情链开场会先看完这条链（含选项跳转）再定左右。过场逐句播放、节点没有「下一节点」时，要在第一句之前把这几句的说话者交给 `Game.prepare_dialog_cast`。
 - 剧情落地归档（每次开发剧情后都要做完，不能只把句子留在脚本里）：

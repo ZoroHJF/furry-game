@@ -36,6 +36,7 @@ var _panel_home_bottom := 700.0
 
 
 func _ready() -> void:
+	add_to_group("dialog_box")
 	visible = false
 	panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.94), Color("e6c36a")))
 	_Ui.apply_label(label, 20)
@@ -111,7 +112,8 @@ func _apply_portrait() -> void:
 	_place_face_frame()
 	var path := _Art.dialog_portrait_file(face_id, Game.dialog_expr)
 	var tex: Texture2D = _Art.load_texture(path)
-	var pixel := path != ""
+	var from_dialog := path != "" and tex != null
+	var pixel := from_dialog
 	if tex == null and face_id in Game.roster_ids():
 		tex = _ActorVisual.bust_atlas_for(face_id)
 		pixel = false
@@ -119,6 +121,7 @@ func _apply_portrait() -> void:
 		tex = _Art.load_texture(_Art.npc_sprite_path(face_id))
 		pixel = tex != null
 	_portrait.texture = tex
+	_portrait.flip_h = from_dialog and _Art.portrait_should_flip(face_id, Game.dialog_expr, Game.dialog_face_left)
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixel else CanvasItem.TEXTURE_FILTER_LINEAR
 	if _has_choices:
 		_relayout_choices()

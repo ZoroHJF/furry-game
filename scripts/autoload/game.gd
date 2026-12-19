@@ -9,6 +9,7 @@ const _TownData = preload("res://scripts/maps/town_data.gd")
 const _EastData = preload("res://scripts/maps/east_data.gd")
 const _RoomData = preload("res://scripts/maps/room_data.gd")
 const _GameData = preload("res://scripts/data/game_data.gd")
+const _Craft = preload("res://scripts/craft/craft_rules.gd")
 const _Logic = preload("res://scripts/combat/combat_logic.gd")
 const _STORY_PATH := "res://scripts/story/story_state.gd"
 const _QUEST_PATH := "res://scripts/story/quest_runtime.gd"
@@ -53,15 +54,17 @@ var opening_house_pending: bool = false
 var opening_gate_pending: bool = false
 var opening_loss_pending: bool = false
 var opening_king_pending: bool = false
+var house_shadow_pending: bool = false
 var block_interact_hold: bool = false ## Confirm used this Z. Ignore it until the key is released.
 var pending_quest_offer_id: String = ""
 var pending_quest_offer_dialog: String = ""
 var pending_quest_claim_id: String = ""
 var pending_item_gain_id: String = ""
+var pending_item_gains: Array = [] # {id, count}
 var minotaur_alive: bool = true ## Legacy save flag for east 50,59; prefer cleared_fixed.
 var cleared_fixed: Dictionary = {} ## "map:x,y" -> true
 var party: Dictionary = {}
-var deployed: Dictionary = {"zoro": true, "ray": false, "shadow": false}
+var deployed: Dictionary = {"zoro": true}
 ## Manual captain. Empty means "whoever is first among the deployed, in roster order".
 var leader_id: String = ""
 var learned: Dictionary = {}
@@ -140,23 +143,20 @@ func _ready() -> void:
 
 
 func _reset_party() -> void:
+	## New game: only the protagonist. ray and shadow join through join_party.
 	party = {
 		"zoro": _pack_member(_GameData.hero()),
-		"ray": _pack_member(_GameData.ray()),
-		"shadow": _pack_member(_GameData.shadow()),
 	}
-	deployed = {"zoro": true, "ray": false, "shadow": false}
+	deployed = {"zoro": true}
 	leader_id = ""
-	learned = {"zoro": [], "ray": [], "shadow": []}
+	learned = {"zoro": []}
 	var start_learn: Dictionary = _GameData.starting_learned()
-	for oid in start_learn.keys():
-		learned[str(oid)] = start_learn[oid]
+	if start_learn.has("zoro"):
+		learned["zoro"] = start_learn["zoro"]
 	inventory = {"potion": 3}
 	gear_bag = {"sword": 1}
 	gear_sets = {
 		"zoro": _GameData.empty_gear_set(),
-		"ray": _GameData.empty_gear_set(),
-		"shadow": _GameData.empty_gear_set(),
 	}
 	horns = 0
 	for id in roster_ids():
@@ -272,6 +272,7 @@ func _cancel_cutscene() -> void:
 	opening_gate_pending = false
 	opening_loss_pending = false
 	opening_king_pending = false
+	house_shadow_pending = false
 	if not is_inside_tree():
 		return
 	var mgr := get_tree().get_first_node_in_group("cutscene_manager")
@@ -300,6 +301,7 @@ func reset_new_game() -> void:
 	if item_gain_open:
 		item_gain_open = false
 		pending_item_gain_id = ""
+		pending_item_gains.clear()
 		item_gain_closed.emit()
 	story_event_depth = 0
 	suppress_story_triggers = false
@@ -414,13 +416,29 @@ func claim_quest_reward() -> void:
 		_quest_script().claim_quest(qid)
 
 
-func show_item_gain(item_id: String) -> void:
-	if item_id == "":
+func show_item_gain(item_id: String, count: int = 1) -> void:
+	if item_id == "" or count <= 0:
 		return
-	var iname := str(_GameData.item_by_id(item_id).get("name", item_id))
-	pending_item_gain_id = item_id
+	show_item_gains([{"id": item_id, "count": count}])
+
+
+func show_item_gains(entries: Array) -> void:
+	var clean: Array = []
+	for entry in entries:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var iid := str(entry.get("id", ""))
+		var n := int(entry.get("count", 0))
+		if iid == "" or n <= 0:
+			continue
+		clean.append({"id": iid, "count": n})
+	if clean.is_empty():
+		return
+	pending_item_gains = clean
+	pending_item_gain_id = str(clean[0].get("id", ""))
+	var iname := str(_GameData.item_by_id(pending_item_gain_id).get("name", pending_item_gain_id))
 	item_gain_open = true
-	item_gain_requested.emit(item_id, iname)
+	item_gain_requested.emit(pending_item_gain_id, iname)
 
 
 func close_item_gain() -> void:
@@ -428,6 +446,7 @@ func close_item_gain() -> void:
 		return
 	block_interact_until_release()
 	pending_item_gain_id = ""
+	pending_item_gains.clear()
 	item_gain_open = false
 	item_gain_closed.emit()
 
@@ -442,6 +461,22 @@ func church_story_dialog() -> String:
 		return "__claim__"
 	if sudden == "completed" and _quest_script().quest_status("q_border_survey") == "none":
 		return "king_bishop_01"
+	var border: String = _quest_script().quest_status("q_border_survey")
+	if border == "active" and item_count("canpodejiyi") >= 1:
+		return "border_return_01"
+	if border == "claimable":
+		return "__claim__"
+	if border == "completed" and _quest_script().quest_status("q_depart_prep") == "none":
+		return "border_seer_01"
+	return ""
+
+
+func church_claim_quest_id() -> String:
+	## Which claim popup the church 「对话」 button should reopen.
+	if _quest_script().quest_status("q_sudden_mission") == "claimable":
+		return "q_sudden_mission"
+	if _quest_script().quest_status("q_border_survey") == "claimable":
+		return "q_border_survey"
 	return ""
 
 
@@ -494,7 +529,41 @@ func member(id: String) -> Dictionary:
 
 
 func roster_ids() -> Array:
-	return ["zoro", "ray", "shadow"]
+	## Current party, in card order. Absent heroes are not on this list.
+	var out: Array = []
+	for id in ["zoro", "ray", "shadow"]:
+		if party.has(id):
+			out.append(id)
+	return out
+
+
+func join_party(id: String) -> bool:
+	## Add a hero to the party menu. They stay off the field until deployed.
+	if party.has(id):
+		return false
+	var src: Dictionary = _GameData.character_by_id(id)
+	if src.is_empty() or str(src.get("id", "")) == "":
+		push_warning("join_party unknown id: %s" % id)
+		return false
+	party[id] = _pack_member(src)
+	deployed[id] = false
+	var start_learn: Dictionary = _GameData.starting_learned()
+	learned[id] = start_learn.get(id, [])
+	gear_sets[id] = _GameData.empty_gear_set()
+	sync_base_stats(id)
+	_fill_vitals(id)
+	party_changed.emit()
+	_dismiss_joined_npc(id)
+	return true
+
+
+func _dismiss_joined_npc(id: String) -> void:
+	## A hero who was standing in the room leaves the map. Followers have no npc_id.
+	if not is_inside_tree():
+		return
+	var field := get_tree().get_first_node_in_group("field_world")
+	if field != null and field.has_method("dismiss_npc"):
+		field.dismiss_npc(id)
 
 
 func item_count(id: String) -> int:
@@ -503,6 +572,49 @@ func item_count(id: String) -> int:
 	if _GameData.gear_by_id(id):
 		return int(gear_bag.get(id, 0))
 	return int(inventory.get(id, 0))
+
+
+func craft_owned() -> Dictionary:
+	var owned := {}
+	for key in inventory.keys():
+		owned[str(key)] = item_count(str(key))
+	owned["horn"] = item_count("horn")
+	return owned
+
+
+## Consume one selected public recipe `count` times, then roll each fitting hidden recipe per copy.
+## Returns {ok, reason, got, extra}. got/extra map item id -> amount actually received.
+func perform_craft(recipe_id: String, count: int) -> Dictionary:
+	var plan: Dictionary = _Craft.plan(_GameData.craft_recipes(), recipe_id, craft_owned())
+	if not bool(plan.get("ok", false)):
+		return {"ok": false, "reason": str(plan.get("reason", "不能合成。")), "got": {}, "extra": {}}
+	var batch := int(plan.get("max_batch", 0))
+	if count < 1 or count > batch:
+		return {"ok": false, "reason": "材料不够。", "got": {}, "extra": {}}
+	for mat in plan.get("materials", []):
+		if typeof(mat) != TYPE_DICTIONARY:
+			continue
+		add_item(str(mat.get("id", "")), -int(mat.get("count", 1)) * count)
+	var got := {}
+	var extra := {}
+	var chance := int(plan.get("chance", 0))
+	var output := str(plan.get("output", ""))
+	var hidden: Array = plan.get("hidden", [])
+	for _i in count:
+		if output != "" and _Craft.roll_success(chance, randi_range(1, 100)):
+			add_item(output, 1)
+			got[output] = int(got.get(output, 0)) + 1
+		for row in hidden:
+			if typeof(row) != TYPE_DICTIONARY:
+				continue
+			if not _Craft.roll_success(int(row.get("chance", 0)), randi_range(1, 100)):
+				continue
+			var eid := str(row.get("output", ""))
+			if eid == "":
+				continue
+			add_item(eid, 1)
+			extra[eid] = int(extra.get(eid, 0)) + 1
+	return {"ok": true, "reason": "", "got": got, "extra": extra}
 
 
 func add_item(id: String, delta: int) -> void:
@@ -976,6 +1088,11 @@ func church_rest() -> String:
 	if healed <= 0:
 		return "没有可休息的出战伙伴。"
 	gold -= cost
+	if get_flag("house_sore") == 1:
+		set_flag("house_sore", 0)
+		var field := get_tree().get_first_node_in_group("field_world") if is_inside_tree() else null
+		if field != null and field.has_method("clear_sore_prints"):
+			field.clear_sore_prints()
 	party_changed.emit()
 	return "出战伙伴已恢复体力与魔力。"
 
@@ -1021,6 +1138,7 @@ func _goto_map_async(id: String, spawn: Vector2i, facing: String) -> void:
 		_cutscene_call("play_loss_talk")
 	if opening_king_pending:
 		maybe_play_king_entrance()
+	_after_map_enter()
 
 
 func _fade(alpha: float) -> void:
@@ -1034,7 +1152,44 @@ func _fade(alpha: float) -> void:
 func enter_room(room_id: String, door_cell: Vector2i) -> void:
 	return_spot = Vector2i(door_cell.x, door_cell.y + 1)
 	var room: Dictionary = _RoomData.build(room_id)
+	if room_id == "house1" and house_shadow_due():
+		house_shadow_pending = true
+		cutscene_open = true
 	goto_map(room_id, room.spawn, "up")
+
+
+func house_shadow_due() -> bool:
+	## After 踏上旅途1/4 is claimed. Shadow must still be the room NPC.
+	if party.has("shadow"):
+		return false
+	if get_flag("house_shadow_done") != 0:
+		return false
+	return _quest_script().quest_status("q_journey_1") == "completed"
+
+
+func note_house_limp_step() -> void:
+	## Town steps after the house scene. The line starts once the count exceeds 20.
+	if map_id != "town" or get_flag("house_sore") != 1 or get_flag("house_limp_said") != 0:
+		return
+	var n := get_flag("house_town_steps") + 1
+	set_flag("house_town_steps", n)
+	if n <= 20:
+		return
+	set_flag("house_limp_said", 1)
+	begin_story_dialog("house_limp_01")
+
+
+func _after_map_enter() -> void:
+	var locked := house_shadow_pending
+	house_shadow_pending = false
+	if not suppress_story_triggers:
+		_event_script().on_enter_map(map_id)
+	if not locked:
+		return
+	var mgr := get_tree().get_first_node_in_group("cutscene_manager")
+	var playing := mgr != null and mgr.has_method("is_playing") and bool(mgr.is_playing())
+	if not playing:
+		cutscene_open = false
 
 
 func leave_room() -> void:
@@ -1059,10 +1214,47 @@ func maybe_play_king_entrance() -> void:
 
 func town_east_locked() -> bool:
 	## After the king asks for the player, the east gate stays shut until the main quest is accepted.
-	if get_flag("opening_king_scene") != 1:
+	## It shuts again once 踏上旅途 can be claimed, and stays shut after that reward.
+	if get_flag("opening_king_scene") == 1:
+		var st: String = _quest_script().quest_status("q_sudden_mission")
+		if st != "active" and st != "claimable" and st != "completed":
+			return true
+	return journey_south_locked()
+
+
+func journey_south_locked() -> bool:
+	var st: String = _quest_script().quest_status("q_journey_1")
+	return st == "claimable" or st == "completed"
+
+
+func castle_farewell_due() -> bool:
+	## One king line on the castle exit, the first time 踏上旅途 is underway.
+	if map_id != "castle" or get_flag("journey_castle_bye") == 1:
 		return false
-	var st: String = _quest_script().quest_status("q_sudden_mission")
-	return st != "active" and st != "claimable" and st != "completed"
+	return _quest_script().quest_status("q_journey_1") == "active"
+
+
+func journey_gate_due() -> bool:
+	return _quest_script().quest_status("q_journey_1") == "active"
+
+
+func field_warp_hold(dest: String) -> String:
+	## Empty means the warp may run. Other values are story beats on that tile.
+	if dest == "__leave__" and castle_farewell_due():
+		return "castle_bye"
+	if dest != "east":
+		return ""
+	if town_east_locked():
+		return "east_lock"
+	if journey_gate_due():
+		return "journey_gate"
+	return ""
+
+
+func east_lock_dialog_id() -> String:
+	if journey_south_locked():
+		return "journey_hold_01"
+	return "king_east_01"
 
 
 func _cutscene_call(method: String) -> void:
@@ -1190,6 +1382,9 @@ func close_dialog() -> void:
 		var end_ev := str(_GameData.dialog_by_id(ended_id).get("end_event", ""))
 		if end_ev != "":
 			_event_script().run_event_by_id(end_ev, {"dialog": ended_id})
+	## The castle goodbye is one line on the exit tile. Leave only after it closes.
+	if ended_id == "journey_bye_01" and map_id == "castle":
+		leave_room()
 
 
 func notify_battle_won(monster_id: String = "") -> void:
@@ -1463,7 +1658,7 @@ func revive_at_town_gate() -> void:
 	if not snap.is_empty():
 		deployed = snap
 	else:
-		deployed = {"zoro": true, "ray": false, "shadow": false}
+		deployed = {"zoro": true}
 	leader_id = lead
 	for id in roster_ids():
 		if not is_alive(id):

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://v2woy6jfdiit"
-path="res://.godot/imported/boss4.png-c4bc434ad3fc64185fc142393584034b.ctex"
+path="res://.godot/imported/yemo.png-c3dcf1b95f9744a620ba7c0f83a034f7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/battle/enemies/boss4.png"
-dest_files=["res://.godot/imported/boss4.png-c4bc434ad3fc64185fc142393584034b.ctex"]
+source_file="res://assets/battle/enemies/yemo.png"
+dest_files=["res://.godot/imported/yemo.png-c3dcf1b95f9744a620ba7c0f83a034f7.ctex"]
 
 [params]
 

@@ -36,6 +36,7 @@ func _run() -> void:
 	if not bool(used.ok):
 		ok = false
 	g.take_off_gear("zoro", "weapon")
+	g.join_party("ray")
 	var dnote: String = g.toggle_deploy("ray")
 	lines.append("deploy=%s count=%d" % [dnote, g.deployed_count()])
 	if g.deployed_count() < 2:

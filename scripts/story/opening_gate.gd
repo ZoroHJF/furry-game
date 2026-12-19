@@ -1,7 +1,7 @@
 extends RefCounted
 ## Opening beats. House lines play on a new game. The gate scene plays once,
-## the first time the player leaves that house, and finishes before the
-## camera returns to the player.
+## the first time the player leaves that house. After the camera returns to
+## the player, two more lines play, then the scene unlocks.
 
 
 const _GameData = preload("res://scripts/data/game_data.gd")
@@ -39,6 +39,9 @@ const LINE_HOUSE_2 := "opening_house_02"
 const LINE_GATE_1 := "opening_gate_01"
 const LINE_GATE_2 := "opening_gate_02"
 const LINE_GATE_3 := "opening_gate_03"
+## After the gate camera pans back. Own cast, so the guard portraits stay put.
+const LINE_RETURN_1 := "opening_gate_04"
+const LINE_RETURN_2 := "opening_gate_05"
 const LINE_LOSS_1 := "opening_loss_01"
 const LINE_LOSS_2 := "opening_loss_02"
 const LINE_LOSS_3 := "opening_loss_03"
@@ -147,6 +150,11 @@ func play_gate() -> void:
 			ok = await host.hold(HOLD_AFTER_EXIT)
 		if host.alive():
 			await host.tween_camera_to_player()
+		if ok and host.alive():
+			_prepare_lines([LINE_RETURN_1, LINE_RETURN_2])
+			ok = await _say_node(LINE_RETURN_1)
+		if ok and host.alive():
+			ok = await _say_node(LINE_RETURN_2)
 		host.release_camera()
 	host.finish(ok, FLAG_GATE)
 

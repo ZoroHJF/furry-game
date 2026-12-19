@@ -55,6 +55,7 @@ func _run() -> void:
 	lines.append("encounter rate=%.2f" % GD.encounter_rate())
 
 	# Battle line with multi deploy
+	g.join_party("ray")
 	g.toggle_deploy("ray")
 	g.start_battle(true)
 	lines.append("battle_line=%s" % str(g.battle_line))

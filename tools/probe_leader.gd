@@ -21,6 +21,15 @@ func _run() -> void:
 	var ok := true
 	var lines: PackedStringArray = []
 
+	if g.roster_ids().size() != 1 or str(g.roster_ids()[0]) != "zoro":
+		ok = false
+		_fail(lines, "new game party should be zoro only, got %s" % str(g.roster_ids()))
+	if not g.join_party("ray") or not g.join_party("shadow") or g.join_party("ray"):
+		ok = false
+		_fail(lines, "join ray and shadow once")
+	if bool(g.deployed.get("ray", false)) or bool(g.deployed.get("shadow", false)):
+		ok = false
+		_fail(lines, "join should not deploy")
 	g.leader_id = ""
 	g.deployed = {"zoro": true, "ray": false, "shadow": false}
 	for id in g.roster_ids():

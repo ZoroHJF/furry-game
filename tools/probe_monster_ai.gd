@@ -26,6 +26,8 @@ func _run() -> void:
 		"ray": [{"id": "bite", "on": true}],
 		"shadow": [{"id": "jnzhengbang", "on": true}],
 	}
+	g.join_party("ray")
+	g.join_party("shadow")
 	g.deployed = {"zoro": true, "ray": true, "shadow": true}
 	g.battle_line = ["zoro", "ray", "shadow"]
 	g.in_battle = true

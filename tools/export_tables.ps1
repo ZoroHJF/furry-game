@@ -539,6 +539,63 @@ foreach ($row in $evData.rows) {
 }
 Write-JsonFile (Join-Path $OutDir 'events.json') @{ events = $events }
 
+# synthesis recipes. Hidden rows contain the material token "any".
+$Mat = Z 0x6750,0x6599
+$QtyCol = Z 0x6570,0x91CF
+$ProbCol = Z 0x6982,0x7387
+$OutCol = Z 0x4EA7,0x51FA
+$SpecCol = Z 0x7279,0x6B8A
+$craftData = Read-SheetRows (Sheet (Z 0x5408,0x6210)) @('id')
+$craftRecipes = @()
+$craftSeen = @{}
+foreach ($row in $craftData.rows) {
+  if (-not (Is-Connected $row)) { continue }
+  $cid = RGet $row 'id'
+  if ($cid -eq '') { continue }
+  if ($craftSeen.ContainsKey($cid)) { throw "craft duplicate id: $cid" }
+  $craftSeen[$cid] = $true
+  $slots = @()
+  $usedMat = @{}
+  $gap = $false
+  for ($i = 1; $i -le 3; $i++) {
+    $mid = (RGet $row ($Mat + [string]$i)).Trim()
+    if ($mid -eq '') { $gap = $true; continue }
+    if ($gap) { throw "craft material hole: $cid slot $i" }
+    $isAny = ($mid -ceq 'any')
+    if (-not $isAny) {
+      if ($usedMat.ContainsKey($mid)) { throw "craft duplicate material: $cid $mid" }
+      $usedMat[$mid] = $true
+      if (-not $items.ContainsKey($mid)) { throw "craft ingredient missing: $cid $mid" }
+      $icat = [string]$items[$mid].cat
+      if ($icat -ne 'mat' -and $icat -ne 'use') { throw "craft ingredient not mat/use: $cid $mid $icat" }
+    }
+    $qc = RGet $row ($QtyCol + [string]$i)
+    $q = 1
+    if ($qc -ne '') { $q = To-Int $qc 0 }
+    if ($q -lt 1) { throw "craft bad count: $cid slot $i" }
+    $slots += ,@{ id=$mid; count=$q }
+  }
+  if ($slots.Count -lt 1) { throw "craft has no materials: $cid" }
+  $chanceRaw = RGet $row $ProbCol
+  if ($chanceRaw -eq '') { throw "craft missing chance: $cid" }
+  $chance = To-Int $chanceRaw -1
+  if ($chance -lt 0 -or $chance -gt 100) { throw "craft chance out of range: $cid" }
+  $outId = (RGet $row $OutCol).Trim()
+  if ($outId -eq '') { throw "craft missing output: $cid" }
+  $outOk = $items.ContainsKey($outId)
+  if (-not $outOk) {
+    foreach ($g in $gear) { if ($g.id -eq $outId) { $outOk = $true; break } }
+  }
+  if (-not $outOk) { throw "craft output missing: $cid $outId" }
+  $hidden = $false
+  foreach ($s in $slots) { if ($s.id -ceq 'any') { $hidden = $true } }
+  $craftRecipes += ,@{
+    id=$cid; slots=@($slots); chance=$chance; output=$outId
+    special=(RGet $row $SpecCol); hidden=$hidden; note=(RGet $row $ZH.Note)
+  }
+}
+Write-JsonFile (Join-Path $OutDir 'crafts.json') @{ recipes = $craftRecipes }
+
 $wb.Close($false)
 
 # texts from document workbook

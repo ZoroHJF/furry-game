@@ -65,21 +65,21 @@ func _build() -> void:
 
 func _build_main() -> void:
 	_main_panel = Panel.new()
-	_main_panel.position = Vector2(800, 36)
-	_main_panel.size = Vector2(444, 648)
+	_main_panel.position = Vector2(948, 36)
+	_main_panel.size = Vector2(296, 648)
 	_main_panel.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.96), Color("e6c36a")))
 	_root.add_child(_main_panel)
 
 	var title := Label.new()
 	title.position = Vector2(36, 28)
-	title.size = Vector2(372, 40)
+	title.size = Vector2(224, 40)
 	title.text = "菜单"
 	_Ui.apply_label(title, 30)
 	_main_panel.add_child(title)
 
 	var box := VBoxContainer.new()
 	box.position = Vector2(36, 84)
-	box.size = Vector2(372, 460)
+	box.size = Vector2(224, 460)
 	box.add_theme_constant_override("separation", 10)
 	_main_panel.add_child(box)
 
@@ -89,16 +89,16 @@ func _build_main() -> void:
 		["背包", func(): _launch_screen("bag")],
 		["小队", func(): _launch_screen("party")],
 		["装备", func(): _launch_screen("gear")],
-		["锻造", func(): _set_note("锻造稍后接入。")],
+		["生产", func(): _launch_screen("produce")],
 		["技能", func(): _launch_screen("skills")],
-		["保存存档", func(): _open_archive(false)],
-		["读取存档", func(): _open_archive(true)],
+		["保存", func(): _open_archive(false)],
+		["读取", func(): _open_archive(true)],
 	]
 	for i in entries.size():
 		var e: Array = entries[i]
 		var btn := Button.new()
 		btn.text = e[0]
-		btn.custom_minimum_size = Vector2(372, 52)
+		btn.custom_minimum_size = Vector2(224, 52)
 		btn.focus_mode = Control.FOCUS_NONE
 		_Ui.apply_button(btn)
 		var idx: int = i
@@ -110,14 +110,14 @@ func _build_main() -> void:
 
 	_main_note = Label.new()
 	_main_note.position = Vector2(36, 520)
-	_main_note.size = Vector2(372, 40)
+	_main_note.size = Vector2(224, 40)
 	_Ui.apply_label(_main_note, 20, Color("e6c36a"))
 	_main_panel.add_child(_main_note)
 
 	var close_btn := Button.new()
 	close_btn.text = "关闭"
 	close_btn.position = Vector2(36, 576)
-	close_btn.size = Vector2(372, 52)
+	close_btn.size = Vector2(224, 52)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	_Ui.apply_button(close_btn)
 	var close_i: int = _main_buttons.size()
@@ -426,7 +426,7 @@ func open_menu() -> void:
 	_paint_main_cursor()
 	_main_panel.position = Vector2(1280, 36)
 	var tween := create_tween()
-	tween.tween_property(_main_panel, "position", Vector2(800, 36), 0.18)
+	tween.tween_property(_main_panel, "position", Vector2(948, 36), 0.18)
 
 
 func close_menu() -> void:
@@ -513,7 +513,7 @@ func _back_to_main() -> void:
 	_confirm.visible = false
 	_archive.visible = false
 	_main_panel.visible = true
-	_main_panel.position = Vector2(800, 36)
+	_main_panel.position = Vector2(948, 36)
 	_paint_main_cursor()
 
 

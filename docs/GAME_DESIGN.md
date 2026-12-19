@@ -153,7 +153,8 @@ Warm, bright, fairy-tale mood. Reference: Stardew Valley, Dragon Quest.】
 
 | 用途 | 佐罗 | 磊 | 影子 |
 | --- | --- | --- | --- |
-| 半身 | `assets/characters/heroes/zoro-bust.png` | `assets/characters/heroes/ray-bust.png` | `assets/characters/heroes/shadow-bust.png`（157×280） |
+| 小队 / 装备全身 | `assets/characters/heroes/zoro-figure.png`（756×1344） | `assets/characters/heroes/ray-figure.png`（756×1344） | `assets/characters/heroes/shadow-figure.png`（756×1344） |
+| 半身裁脸 | `assets/characters/heroes/zoro-bust.png` | `assets/characters/heroes/ray-bust.png` | `assets/characters/heroes/shadow-bust.png`（157×280） |
 | 战斗 | `assets/characters/heroes/zoro-battle.png`（176×460） | `assets/characters/heroes/ray-battle.png`（190×460） | `assets/characters/heroes/shadow-battle.png`（214×460） |
 
 影子是成年狼兽人消防员：炭黑色毛，奶油色口鼻和耳内，青色眼睛，棕色大尾巴，裸足黑爪。藏青色消防服，黄色反光条，领口黄色兜帽，空手。脸和身材按磊的硬朗、健壮比例。袖标在角色的左臂，正面看在画面右侧。行走图左向是右向的镜像。侧向两帧是不同的前后脚，抬起的那只脚贴着地面迈步。战斗图是 3/4 侧后方、面向画面右侧；这张图的袖标画在靠近镜头的袖子上。`partyHeadTop.shadow` 是 0。装备各自一套，存档写在 `gear.shadow`。旧档没有这一段时，影子的六格是空的，并且保持不出战。
@@ -346,7 +347,7 @@ Logo 是横幅纹章，左右狼爪印，中间暂时写「广告招商中」，
 
 下面按 4 列留位，列距 `floor(512 / 4) = 128`，头像 64×64，从左排起。只画已出战、并且有装备套的成员，最多 4 个。空人、没出战的人、空框都不画。每个头像下面写角色名。选中的人头像是金色框：键盘停在头像条时线宽 4，否则线宽 2。选中的名字是 `#e6c36a`，其余是 `#f6e7c1`。
 
-点头像，或在头像区按左右，调用 `selectGearMember`。它把 `equipped` 指到 `gearSets[id]`，立绘和六个栏位换成这个人的。佐罗用 `zoro-bust.png`，磊用 `ray-bust.png`，影子用 `shadow-bust.png`。右上加成是这个人身上装备的合计：攻击、防御、速度、暴击、韧性、命中、闪避、HP、MP，三列三行。没穿时这些加成是 +0。特殊属性和套装属性只有标题。背包和弹窗里只列出不是 0 的数值。
+点头像，或在头像区按左右，调用 `selectGearMember`。它把 `equipped` 指到 `gearSets[id]`，立绘和六个栏位换成这个人的。佐罗、磊、影子的小队中间全身像和装备左侧立绘用 `zoro-figure.png`、`ray-figure.png`、`shadow-figure.png`。旧的 `*-bust.png` 仍只给战斗卡、商店复活预览和对话缺图时的方形裁脸。右上加成是这个人身上装备的合计：攻击、防御、速度、暴击、韧性、命中、闪避、HP、MP，三列三行。没穿时这些加成是 +0。特殊属性和套装属性只有标题。背包和弹窗里只列出不是 0 的数值。
 
 键盘区域多了 `faces`。从最下面一排装备位向下进入头像条。头像条里左右切换出战成员，向上回到裤子那一排（doll index 4），向下无效。在头像条按确定不会打开背包，也不会提示空格。
 

@@ -15,6 +15,8 @@ func _run() -> void:
 	var ok := true
 	var lines: PackedStringArray = []
 
+	g.join_party("ray")
+	g.join_party("shadow")
 	g.toggle_deploy("ray")
 	var both: Array = g.deployed_ids()
 	lines.append("both=%s" % str(both))

@@ -33,6 +33,7 @@ static var _dialogs: Dictionary = {} # id -> dict
 static var _dialog_choices: Array = []
 static var _events: Array = []
 static var _npcs: Dictionary = {} # id -> {id, name}
+static var _crafts: Array = []
 
 
 static func _ensure() -> void:
@@ -101,6 +102,7 @@ static func _ensure() -> void:
 	for row in _load_json_dict("npcs.json").get("npcs", []):
 		if typeof(row) == TYPE_DICTIONARY:
 			_npcs[str(row.get("id", ""))] = row
+	_crafts = _load_json_dict("crafts.json").get("recipes", [])
 	_apply_text_overrides()
 
 
@@ -458,6 +460,11 @@ static func doll_slots() -> Array:
 		{"id": "gloves", "label": "手套", "col": 0, "row": 2},
 		{"id": "boots", "label": "靴子", "col": 1, "row": 2},
 	]
+
+
+static func craft_recipes() -> Array:
+	_ensure()
+	return _crafts.duplicate(true)
 
 
 static func item_by_id(id: String) -> Dictionary:

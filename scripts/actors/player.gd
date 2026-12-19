@@ -12,6 +12,8 @@ var world: Node = null
 var cell: Vector2i = Vector2i.ZERO
 var facing: String = "down"
 var moving: bool = false
+## Cutscene is sliding this body itself. Physics must not also step it.
+var cutscene_sliding: bool = false
 var move_t: float = 0.0
 var from_pos: Vector2 = Vector2.ZERO
 var to_pos: Vector2 = Vector2.ZERO
@@ -39,6 +41,7 @@ func setup(field_world: Node, spawn: Vector2i, face: String = "down") -> void:
 	cell = spawn
 	facing = face if face in ["up", "down", "left", "right"] else "down"
 	moving = false
+	cutscene_sliding = false
 	move_t = 0.0
 	if has_meta("next_cell"):
 		remove_meta("next_cell")
@@ -112,6 +115,10 @@ func _snap_camera() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if cutscene_sliding:
+		if _walk:
+			_walk.tick(delta, walk_frame_sec())
+		return
 	if Game.transitioning:
 		return
 

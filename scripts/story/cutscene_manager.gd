@@ -59,11 +59,21 @@ func play_gate_walk() -> void:
 	await _opening.play_gate()
 
 
+func play_house_shadow() -> void:
+	var scene = load("res://scripts/story/house_shadow.gd").new()
+	scene.host = self
+	await scene.play()
+
+
 func abort() -> void:
 	for tw in _tweens:
 		if tw != null and is_instance_valid(tw):
 			tw.kill()
 	_tweens.clear()
+	var slider := _player(world())
+	if slider != null:
+		slider.set("cutscene_sliding", false)
+	set_dialog_over_fade(false)
 	release_camera()
 	_playing = false
 
@@ -89,6 +99,10 @@ func restore_persisted() -> void:
 	_queue_king_if_needed()
 
 
+func is_playing() -> bool:
+	return _playing
+
+
 func begin() -> bool:
 	if _playing:
 		return false
@@ -112,6 +126,7 @@ func finish(success: bool, flag_name: String) -> void:
 		return
 	if success and flag_name != "":
 		Game.set_flag(flag_name, 1)
+	set_dialog_over_fade(false)
 	Game.cutscene_open = false
 	_playing = false
 
@@ -121,6 +136,114 @@ func world() -> Node:
 	if field != null and field.has_method("npc_by_id"):
 		return field
 	return get_tree().get_first_node_in_group("field_world")
+
+
+func await_story(dialog_id: String) -> bool:
+	if not alive():
+		return false
+	Game.begin_story_dialog(dialog_id)
+	if not Game.dialog_open:
+		return false
+	while Game.dialog_open and alive():
+		await get_tree().process_frame
+	return alive()
+
+
+func fade_screen(alpha: float) -> bool:
+	if not alive():
+		return false
+	var fade := get_tree().get_first_node_in_group("screen_fade")
+	if fade != null and fade.has_method("fade_to"):
+		await fade.fade_to(alpha, 0.35)
+	return alive()
+
+
+func set_dialog_over_fade(over: bool) -> void:
+	var box := get_tree().get_first_node_in_group("dialog_box")
+	if box != null:
+		box.z_index = 120 if over else 0
+
+
+func lead_player_to(mover_id: String, goal: Vector2i) -> bool:
+	## Shadow keeps walking. The player stays one tile behind and moves with him,
+	## the same way a party follower tracks the leader's step progress.
+	var field := world()
+	var player := _player(field)
+	var mover: Node2D = field.npc_by_id(mover_id) if field != null else null
+	if field == null or player == null or mover == null:
+		push_warning("Cutscene: missing %s" % mover_id)
+		return false
+	var start: Vector2i = mover.get_meta("map_cell")
+	var hide_player: bool = not bool(field.is_solid(player.cell))
+	if hide_player:
+		field.set_cell_solid(player.cell, true)
+	var path: Array = _route(field, start, goal)
+	if hide_player:
+		field.set_cell_solid(player.cell, false)
+	if path.is_empty():
+		push_warning("Cutscene: %s cannot lead to %s" % [mover_id, str(goal)])
+		return false
+	var sec := _step_sec(1.0)
+	field.set_npc_hold_still(mover, true)
+	_begin_npc_step(field, mover)
+	_begin_player_follow(player)
+	var prev := start
+	for step in path:
+		if not alive() or not is_instance_valid(mover) or not is_instance_valid(player):
+			_end_player_follow(field, mover, player)
+			return false
+		var step_cell: Vector2i = step
+		var gap: Vector2i = prev - player.cell
+		if absi(gap.x) + absi(gap.y) != 1:
+			push_warning("Cutscene: player is not beside %s" % str(prev))
+			_end_player_follow(field, mover, player)
+			return false
+		field.set_npc_facing(mover, _facing_of(prev, step_cell))
+		field.set_cell_solid(step_cell, true)
+		if player.has_method("_face_from_dir"):
+			player._face_from_dir(gap)
+		var foot: Vector2 = field.npc_foot(step_cell)
+		var dest := Game.cell_to_world(prev)
+		if not await _slide_two(mover, foot, false, player, dest, true, sec):
+			field.set_cell_solid(step_cell, false)
+			if is_instance_valid(mover):
+				mover.position = field.npc_foot(prev)
+			if is_instance_valid(player):
+				player.global_position = Game.cell_to_world(player.cell)
+			_end_player_follow(field, mover, player)
+			return false
+		mover.position = foot
+		field.move_npc_cell(mover, step_cell)
+		var from_cell: Vector2i = player.cell
+		player.global_position = dest
+		player.cell = prev
+		if field.has_method("on_player_step_finished"):
+			field.on_player_step_finished(from_cell, str(player.facing))
+		prev = step_cell
+	_end_player_follow(field, mover, player)
+	return alive()
+
+
+func _begin_player_follow(player) -> void:
+	player.moving = false
+	if player.has_meta("next_cell"):
+		player.remove_meta("next_cell")
+	player.cutscene_sliding = true
+	var walk = player._walk
+	if walk != null and walk.has_method("resume_walk") and player.has_method("walk_frame_sec"):
+		walk.resume_walk(player.walk_frame_sec())
+
+
+func _end_player_follow(field, mover, player) -> void:
+	if field != null and is_instance_valid(mover):
+		_end_npc_step(field, mover)
+		field.set_npc_hold_still(mover, false)
+	if is_instance_valid(player):
+		player.cutscene_sliding = false
+		player.moving = false
+		var walk = player._walk
+		if walk != null and walk.has_method("apply_idle"):
+			walk.apply_idle()
 
 
 func say_npc(speaker: String, text: String, expr: int = 0) -> bool:
@@ -191,10 +314,13 @@ func walk_beside(mover_id: String, target_id: String, step_scale: float = 1.0) -
 		var step_cell: Vector2i = step
 		field.set_npc_facing(mover, _facing_of(mover.get_meta("map_cell"), step_cell))
 		field.move_npc_cell(mover, step_cell)
+		_begin_npc_step(field, mover)
 		if not await _slide(mover, field.npc_foot(step_cell), _step_sec(step_scale)):
+			_end_npc_step(field, mover)
 			if is_instance_valid(mover):
 				field.set_npc_hold_still(mover, false)
 			return false
+		_end_npc_step(field, mover)
 		if is_instance_valid(mover) and mover.position.distance_to(field.npc_foot(step_cell)) > 1.0:
 			mover.position = field.npc_foot(step_cell)
 	if is_instance_valid(mover):
@@ -388,10 +514,13 @@ func walk_beside_player(mover_id: String, step_scale: float = 1.0) -> bool:
 		var step_cell: Vector2i = step
 		field.set_npc_facing(mover, _facing_of(mover.get_meta("map_cell"), step_cell))
 		field.move_npc_cell(mover, step_cell)
+		_begin_npc_step(field, mover)
 		if not await _slide(mover, field.npc_foot(step_cell), _step_sec(step_scale)):
+			_end_npc_step(field, mover)
 			if is_instance_valid(mover):
 				field.set_npc_hold_still(mover, false)
 			return false
+		_end_npc_step(field, mover)
 		if is_instance_valid(mover) and mover.position.distance_to(field.npc_foot(step_cell)) > 1.0:
 			mover.position = field.npc_foot(step_cell)
 	if is_instance_valid(mover):
@@ -462,8 +591,11 @@ func _flee_one(anchor: Node2D, path: Array, step_sec: float) -> void:
 			break
 		field.set_npc_facing(anchor, _facing_of(here, step_cell))
 		field.move_npc_cell(anchor, step_cell)
+		_begin_npc_step(field, anchor)
 		if not await _slide(anchor, field.npc_foot(step_cell), step_sec):
+			_end_npc_step(field, anchor)
 			break
+		_end_npc_step(field, anchor)
 		if is_instance_valid(anchor) and anchor.position.distance_to(field.npc_foot(step_cell)) > 1.0:
 			anchor.position = field.npc_foot(step_cell)
 	if is_instance_valid(anchor) and _actor_on_camera(anchor):
@@ -503,6 +635,16 @@ func _route_off_camera(field: Node, anchor: Node2D, reserved: Dictionary) -> Arr
 
 func _step_sec(step_scale: float) -> float:
 	return Game.STEP_SEC * maxf(step_scale, 0.05)
+
+
+func _begin_npc_step(field: Node, mover: Node2D) -> void:
+	if field != null and field.has_method("begin_npc_step"):
+		field.begin_npc_step(mover)
+
+
+func _end_npc_step(field: Node, mover: Node2D) -> void:
+	if field != null and field.has_method("end_npc_step"):
+		field.end_npc_step(mover)
 
 
 func _actor_on_camera(anchor: Node2D) -> bool:
@@ -581,29 +723,77 @@ func _player_camera(field: Node) -> Camera2D:
 	return player.get_node_or_null("Camera2D") as Camera2D
 
 
+func _slide_two(
+	a: Node2D, a_pos: Vector2, a_global: bool,
+	b: Node2D, b_pos: Vector2, b_global: bool,
+	duration: float
+) -> bool:
+	## Both bodies move for the same duration, so the follower stays one tile behind.
+	if not alive() or not is_instance_valid(a) or not is_instance_valid(b):
+		return false
+	var sec := maxf(duration, 0.01)
+	var tw_a: Tween = _make_slide(a, a_pos, a_global, sec)
+	var tw_b: Tween = _make_slide(b, b_pos, b_global, sec)
+	var timer := get_tree().create_timer(sec)
+	while alive() and is_instance_valid(a) and is_instance_valid(b) and timer.time_left > 0.0:
+		await get_tree().process_frame
+	_close_slide(tw_a, a, a_pos, a_global)
+	_close_slide(tw_b, b, b_pos, b_global)
+	return alive() and is_instance_valid(a) and is_instance_valid(b)
+
+
+func _make_slide(node: Node2D, to_pos: Vector2, use_global: bool, duration: float) -> Tween:
+	var tw := create_tween()
+	_tweens.append(tw)
+	tw.set_trans(Tween.TRANS_LINEAR)
+	var prop := "global_position" if use_global else "position"
+	tw.tween_property(node, prop, to_pos, duration)
+	return tw
+
+
+func _close_slide(tw, node: Node2D, to_pos: Vector2, use_global: bool) -> void:
+	if tw != null and is_instance_valid(tw):
+		tw.kill()
+	_tweens.erase(tw)
+	if not is_instance_valid(node):
+		return
+	if use_global:
+		node.global_position = to_pos
+	else:
+		node.position = to_pos
+
+
 func _slide(node: Node2D, to_pos: Vector2, duration: float) -> bool:
 	if node == null or not is_instance_valid(node):
 		return false
+	return await _slide_prop(node, to_pos, duration, node == _camera)
+
+
+func _slide_prop(node: Node2D, to_pos: Vector2, duration: float, use_global: bool) -> bool:
+	## One grid step takes the same time as the player's normal walk.
+	## Do not stop when Tween.is_running() flips off: that can happen on the
+	## first frame, and the body then snaps across the tile.
+	if node == null or not is_instance_valid(node):
+		return false
+	var sec := maxf(duration, 0.01)
 	var tw := create_tween()
 	_tweens.append(tw)
-	tw.tween_property(node, "position" if node != _camera else "global_position", to_pos, duration)
-	var waited := 0.0
-	while is_instance_valid(tw) and tw.is_running():
-		if not alive() or not is_instance_valid(node):
-			tw.kill()
-			_tweens.erase(tw)
-			return false
+	tw.set_trans(Tween.TRANS_LINEAR)
+	var prop := "global_position" if use_global else "position"
+	tw.tween_property(node, prop, to_pos, sec)
+	var timer := get_tree().create_timer(sec)
+	while alive() and is_instance_valid(node) and timer.time_left > 0.0:
 		await get_tree().process_frame
-		waited += get_process_delta_time()
-		if waited > duration + 0.5:
-			if node == _camera:
-				node.global_position = to_pos
-			else:
-				node.position = to_pos
-			tw.kill()
-			break
+	if is_instance_valid(tw):
+		tw.kill()
 	_tweens.erase(tw)
-	return alive() and is_instance_valid(node)
+	if not alive() or not is_instance_valid(node):
+		return false
+	if use_global:
+		node.global_position = to_pos
+	else:
+		node.position = to_pos
+	return true
 
 
 func _best_neighbor(field: Node, start: Vector2i, target: Vector2i) -> Vector2i:

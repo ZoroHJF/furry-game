@@ -127,6 +127,12 @@ func _on_open(kind: String) -> void:
 			_shop_note = Game.shop_line if Game.shop_line != "" else "需要休息或复活同伴的时候来找我。"
 			_shop_cursor = 0
 			_refresh_shop()
+		"produce":
+			_kind = Kind.NONE
+			visible = false
+			if _root != null:
+				_root.visible = false
+			return
 		_:
 			_kind = Kind.NONE
 			return
@@ -614,12 +620,12 @@ func _draw_party_main(bg: Panel) -> void:
 	fig.clip_contents = true
 	fig.add_theme_stylebox_override("panel", _Ui.button_style(false))
 	bg.add_child(fig)
-	# Front portrait: full *-bust.png (legacy party figure). Not battle back-view, not face crop.
+	# Front portrait: full *-figure.png. Not battle back-view, not face crop.
 	var fig_tex := TextureRect.new()
 	fig_tex.texture = _ActorVisual.bust_texture_for(selected_id)
 	fig_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fig_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	fig_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	fig_tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	fig_tex.position = Vector2(10, 10)
 	fig_tex.size = Vector2(248, 448)
 	fig.add_child(fig_tex)
@@ -859,12 +865,12 @@ func _refresh_gear() -> void:
 
 	var face_band := 118.0
 	var doll_h := left_h - face_band
-	## Front full-body: same *-bust.png as party figure (not face-crop atlas).
+	## Front full-body: same *-figure.png as the party figure (not face-crop atlas).
 	var bust := TextureRect.new()
 	bust.texture = _ActorVisual.bust_texture_for(_gear_who)
 	bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bust.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	bust.position = Vector2(124, 8)
 	bust.size = Vector2(left_w - 248, doll_h - 16)
 	left.add_child(bust)
@@ -1669,7 +1675,7 @@ func _shop_talk() -> void:
 		var story := Game.church_story_dialog()
 		if story == "__claim__":
 			_close_field()
-			Game.present_quest_claim("q_sudden_mission")
+			Game.present_quest_claim(Game.church_claim_quest_id())
 			return
 		if story != "":
 			_close_field()

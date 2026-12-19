@@ -70,6 +70,8 @@ func _run() -> void:
 		lines.append("FAIL equip stock buy")
 
 	# Church revive
+	g.join_party("ray")
+	g.join_party("shadow")
 	var pool: Dictionary = g.member("ray")
 	pool.hp = 0
 	g.party.ray = pool

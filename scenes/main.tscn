@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3 uid="uid://main001"]
+[gd_scene load_steps=14 format=3 uid="uid://main001"]
 
 [ext_resource type="Script" path="res://scripts/maps/field_world.gd" id="1_field"]
 [ext_resource type="PackedScene" path="res://scenes/actors/player.tscn" id="2_player"]
@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="10_title"]
 [ext_resource type="Script" path="res://scripts/ui/quest_hud.gd" id="11_quest_hud"]
 [ext_resource type="Script" path="res://scripts/ui/quest_screen.gd" id="12_quest_screen"]
+[ext_resource type="Script" path="res://scripts/ui/produce_screen.gd" id="13_produce"]
 
 [node name="Main" type="Node"]
 
@@ -131,3 +132,7 @@ script = ExtResource("7_screens")
 [node name="QuestScreen" type="CanvasLayer" parent="."]
 layer = 32
 script = ExtResource("12_quest_screen")
+
+[node name="ProduceScreen" type="CanvasLayer" parent="."]
+layer = 33
+script = ExtResource("13_produce")

@@ -6,6 +6,8 @@ func _run() -> void:
 	var ok := true
 	var Form = load("res://scripts/combat/battle_formation.gd")
 	var g = root.get_node("Game")
+	g.join_party("ray")
+	g.join_party("shadow")
 	g.deployed = {"zoro": true, "ray": true, "shadow": true}
 	g.party.zoro.hp = int(g.party.zoro.max_hp)
 	g.party.ray.hp = int(g.party.ray.max_hp)

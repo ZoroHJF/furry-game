@@ -28,9 +28,12 @@ var _offer_nav := _Nav.new()
 var _claim_layer: Control
 var _claim_body: Label
 var _claim_nav := _Nav.new()
+var _gain_canvas: CanvasLayer
 var _gain_layer: Control
+var _gain_box: Panel
+var _gain_icons: Control
 var _gain_body: Label
-var _gain_icon: TextureRect
+var _gain_detail: Control
 var _gain_nav := _Nav.new()
 
 
@@ -72,6 +75,11 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.item_gain_open:
+		if _gain_detail != null and _gain_detail.visible:
+			if _Nav.pressed_accept(event) or _Nav.pressed_back(event):
+				_hide_gain_detail()
+				get_viewport().set_input_as_handled()
+			return
 		if _Nav.pressed_accept(event) or _Nav.pressed_back(event):
 			Game.close_item_gain()
 			get_viewport().set_input_as_handled()
@@ -253,39 +261,42 @@ func _build_claim() -> void:
 
 
 func _build_gain() -> void:
+	## Above menus and the produce desk, so the same notice works in the field and while crafting.
+	_gain_canvas = CanvasLayer.new()
+	_gain_canvas.layer = 40
+	add_child(_gain_canvas)
+
 	_gain_layer = Control.new()
 	_gain_layer.name = "ItemGain"
 	_gain_layer.visible = false
 	_gain_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_gain_layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(_gain_layer)
+	_gain_canvas.add_child(_gain_layer)
 
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0.03, 0.02, 0.015, 0.55)
 	_gain_layer.add_child(dim)
 
-	var box := Panel.new()
-	box.position = Vector2(400, 220)
-	box.size = Vector2(480, 240)
-	box.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.68), Color("e6c36a")))
-	_gain_layer.add_child(box)
+	_gain_box = Panel.new()
+	_gain_box.position = Vector2(400, 220)
+	_gain_box.size = Vector2(480, 240)
+	_gain_box.add_theme_stylebox_override("panel", _Ui.panel_style(Color(0.16, 0.11, 0.07, 0.68), Color("e6c36a")))
+	_gain_layer.add_child(_gain_box)
 
-	_gain_icon = TextureRect.new()
-	_gain_icon.position = Vector2(208, 24)
-	_gain_icon.size = Vector2(64, 64)
-	_gain_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_gain_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_gain_icon.visible = false
-	box.add_child(_gain_icon)
+	_gain_icons = Control.new()
+	_gain_icons.position = Vector2(0, 16)
+	_gain_icons.size = Vector2(480, 108)
+	_gain_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gain_box.add_child(_gain_icons)
 
 	_gain_body = Label.new()
-	_gain_body.position = Vector2(24, 100)
-	_gain_body.size = Vector2(432, 60)
+	_gain_body.position = Vector2(24, 124)
+	_gain_body.size = Vector2(432, 40)
 	_gain_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gain_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_Ui.apply_label(_gain_body, 20, Color(0.92, 0.86, 0.72))
-	box.add_child(_gain_body)
+	_gain_box.add_child(_gain_body)
 
 	var ok := Button.new()
 	ok.text = "确认"
@@ -294,9 +305,10 @@ func _build_gain() -> void:
 	ok.focus_mode = Control.FOCUS_NONE
 	_Ui.apply_button(ok)
 	ok.pressed.connect(func(): Game.close_item_gain())
-	box.add_child(ok)
+	_gain_box.add_child(ok)
 	_gain_nav.wrap = false
 	_gain_nav.add(ok, func(): Game.close_item_gain())
+	_build_gain_detail()
 
 
 func _on_offer_requested(_quest_id: String, quest_name: String) -> void:
@@ -328,20 +340,153 @@ func _on_claim_closed() -> void:
 
 
 func _on_gain_requested(item_id: String, item_name: String) -> void:
-	_gain_body.text = "获得道具：%s" % item_name
-	var path := _GameData.icon_path(item_id)
-	var tex: Texture2D = null
-	if path != "":
-		tex = _Art.load_texture(path)
-	_gain_icon.texture = tex
-	_gain_icon.visible = tex != null
+	_hide_gain_detail()
+	var entries: Array = Game.pending_item_gains
+	if entries.is_empty() and item_id != "":
+		entries = [{"id": item_id, "count": 1}]
+	_fill_gain_icons(entries)
+	if entries.size() == 1:
+		_gain_body.text = "获得道具：%s" % item_name
+	else:
+		_gain_body.text = "获得道具"
 	_gain_layer.visible = true
 	_gain_nav.set_cursor(0)
 	visible = true
 	_root.visible = true
 
 
+func _fill_gain_icons(entries: Array) -> void:
+	for c in _gain_icons.get_children():
+		_gain_icons.remove_child(c)
+		c.free()
+	var n := entries.size()
+	if n <= 0:
+		return
+	var slot_w := 88.0
+	var total := slot_w * float(n)
+	var x0 := (480.0 - total) * 0.5
+	for i in n:
+		var entry: Dictionary = entries[i]
+		var iid := str(entry.get("id", ""))
+		var count := int(entry.get("count", 1))
+		var slot := Control.new()
+		slot.position = Vector2(x0 + slot_w * float(i), 0)
+		slot.size = Vector2(slot_w, 104)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_gain_icons.add_child(slot)
+		var btn := Button.new()
+		btn.position = Vector2(12, 0)
+		btn.size = Vector2(64, 64)
+		btn.custom_minimum_size = Vector2(64, 64)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.clip_contents = true
+		btn.expand_icon = true
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var empty := StyleBoxEmpty.new()
+		btn.add_theme_stylebox_override("normal", empty)
+		btn.add_theme_stylebox_override("hover", empty)
+		btn.add_theme_stylebox_override("pressed", empty)
+		btn.add_theme_stylebox_override("focus", empty)
+		btn.add_theme_constant_override("icon_max_width", 64)
+		var path := _GameData.icon_path(iid)
+		if path != "":
+			btn.icon = _Art.load_texture(path)
+		var picked := iid
+		btn.pressed.connect(func(): _show_gain_detail(picked))
+		slot.add_child(btn)
+		var count_lab := Label.new()
+		count_lab.name = "GainCount"
+		count_lab.text = "×%d" % count
+		count_lab.position = Vector2(0, 66)
+		count_lab.size = Vector2(slot_w, 24)
+		count_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_Ui.apply_label(count_lab, 18, Color("e6c36a"))
+		slot.add_child(count_lab)
+
+
+func _build_gain_detail() -> void:
+	_gain_detail = Control.new()
+	_gain_detail.name = "ItemDetail"
+	_gain_detail.visible = false
+	_gain_detail.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gain_detail.mouse_filter = Control.MOUSE_FILTER_STOP
+	_gain_canvas.add_child(_gain_detail)
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0, 0, 0, 0.5)
+	_gain_detail.add_child(dim)
+	var box := Panel.new()
+	box.position = Vector2(400, 200)
+	box.size = Vector2(480, 260)
+	box.add_theme_stylebox_override("panel", _Ui.panel_style(Color("2a1c10"), Color("e6c36a")))
+	_gain_detail.add_child(box)
+	var title := Label.new()
+	title.name = "ItemTitle"
+	title.position = Vector2(24, 18)
+	title.size = Vector2(432, 32)
+	_Ui.apply_label(title, 22, Color("e6c36a"))
+	box.add_child(title)
+	var icon := TextureRect.new()
+	icon.name = "ItemIcon"
+	icon.position = Vector2(24, 60)
+	icon.size = Vector2(64, 64)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	box.add_child(icon)
+	var body := Label.new()
+	body.name = "ItemBody"
+	body.position = Vector2(104, 60)
+	body.size = Vector2(350, 120)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_Ui.apply_label(body, 15, Color(0.85, 0.78, 0.65))
+	box.add_child(body)
+	var close := Button.new()
+	close.text = "关闭"
+	close.position = Vector2(24, 200)
+	close.size = Vector2(432, 40)
+	close.focus_mode = Control.FOCUS_NONE
+	_Ui.apply_button(close)
+	close.pressed.connect(_hide_gain_detail)
+	box.add_child(close)
+
+
+func _show_gain_detail(item_id: String) -> void:
+	var def: Dictionary = _GameData.item_by_id(item_id)
+	var title: Label = _gain_detail.find_child("ItemTitle", true, false) as Label
+	var body: Label = _gain_detail.find_child("ItemBody", true, false) as Label
+	var icon: TextureRect = _gain_detail.find_child("ItemIcon", true, false) as TextureRect
+	if title:
+		title.text = str(def.get("name", item_id))
+	var desc := _GameData.text_join("items", item_id)
+	if desc == "":
+		var desc_bits = def.get("desc", [])
+		if typeof(desc_bits) == TYPE_ARRAY:
+			for line in desc_bits:
+				if desc != "":
+					desc += "\n"
+				desc += str(line)
+		elif typeof(desc_bits) == TYPE_STRING:
+			desc = str(desc_bits)
+	if body:
+		body.text = desc if desc != "" else "（暂无说明）"
+		body.text += "\n\n售价 %d 金币" % int(def.get("price", 0))
+	if icon:
+		icon.texture = null
+		var path := _GameData.icon_path(item_id)
+		if path != "":
+			icon.texture = _Art.load_texture(path)
+	_gain_detail.visible = true
+
+
+func _hide_gain_detail() -> void:
+	if _gain_detail:
+		_gain_detail.visible = false
+
+
 func _on_gain_closed() -> void:
+	_hide_gain_detail()
 	_gain_layer.visible = false
 	_update_visibility()
 

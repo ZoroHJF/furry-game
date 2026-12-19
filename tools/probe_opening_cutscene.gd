@@ -141,6 +141,8 @@ func _run() -> void:
 		"不好了，魔物军团打过来了！",
 		"居然是将军级别的怪物，这怎么可能！",
 		"快回城堡报告国王！！",
+		"糟糕，这样下去城镇要遭殃了",
+		"必须阻止它！！",
 	]
 	if gate_heard != want:
 		ok = false
@@ -148,15 +150,18 @@ func _run() -> void:
 	var gate_sides: Array = []
 	for i in range(heard_before, sides.size()):
 		gate_sides.append(bool(sides[i]))
-	if gate_sides != [true, false, true]:
+	if gate_sides != [true, false, true, true, true]:
 		ok = false
 		lines.append("FAIL gate portraits %s" % str(gate_sides))
 	var gate_speakers: Array = []
 	for j in range(heard_before, speakers.size()):
 		gate_speakers.append(str(speakers[j]))
-	if gate_speakers != ["town_bear", "town_dragon", "town_bear"]:
+	if gate_speakers != ["town_bear", "town_dragon", "town_bear", "party", "party"]:
 		ok = false
 		lines.append("FAIL gate speakers %s" % str(gate_speakers))
+	if exprs.size() < heard_before + 5 or int(exprs[heard_before + 3]) != 3 or int(exprs[heard_before + 4]) != 3:
+		ok = false
+		lines.append("FAIL return expr %s" % str(exprs.slice(heard_before)))
 	for wy2 in range(42, 45):
 		for wx2 in range(34, 37):
 			var blocked := Vector2i(wx2, wy2)
